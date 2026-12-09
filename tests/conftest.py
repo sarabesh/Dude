@@ -1,0 +1,25 @@
+"""Keep tests offline and independent of your real keys and .env."""
+
+from pathlib import Path
+
+import pytest
+
+TRACING_VARS = (
+    "LANGSMITH_TRACING",
+    "LANGCHAIN_TRACING_V2",
+    "LANGSMITH_API_KEY",
+    "CDA_MODEL",
+    "CDA_TRACING",
+    "CDA_TRACE_FILE",
+    "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+)
+
+
+@pytest.fixture(autouse=True)
+def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for var in TRACING_VARS:
+        # setenv first so pytest records the original value and restores it afterwards,
+        # even if a test's .env sets the variable again
+        monkeypatch.setenv(var, "")
+        monkeypatch.delenv(var)  # no traces sent to LangSmith from tests
+    monkeypatch.chdir(tmp_path)  # cda reads ./.env, so the repo's real .env is never loaded

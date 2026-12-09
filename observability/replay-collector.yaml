@@ -1,0 +1,20 @@
+# OpenTelemetry Collector config: replay saved trace files (out/*.jsonl, OTLP JSON)
+# into a local Phoenix. Run from the cda-agent folder (see README "Tracing"):
+#   docker run --rm -v ${PWD}/out:/traces:ro -v ${PWD}/observability:/cfg:ro `
+#     otel/opentelemetry-collector-contrib --config /cfg/replay-collector.yaml
+receivers:
+  otlpjsonfile:
+    include: [/traces/**/*.jsonl]
+    start_at: beginning
+
+exporters:
+  otlphttp/phoenix:
+    endpoint: http://host.docker.internal:6006 # Phoenix on your PC; /v1/traces is added
+  debug:
+    verbosity: basic
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlpjsonfile]
+      exporters: [otlphttp/phoenix, debug]

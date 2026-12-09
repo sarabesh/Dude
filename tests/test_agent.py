@@ -1,0 +1,56 @@
+from pathlib import Path
+
+import pytest
+from fakes import call, scripted
+from langchain_core.messages import AIMessage
+
+from cda.agent import ask
+from cda.model import make_model
+from cda.tools.files import make_file_tools
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    (tmp_path / "app.py").write_text("print('hello')\n", encoding="utf-8")
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / ".git").mkdir()
+    return tmp_path
+
+
+def test_agent_reads_a_file_then_answers(repo: Path) -> None:
+    model = scripted(call("read_file", path="app.py"), AIMessage(content="It prints hello."))
+    answer = ask(model, repo, "What does app.py do?")
+    assert answer.text == "It prints hello."
+    assert answer.tool_calls == ["read_file({'path': 'app.py'})"]
+
+
+def test_read_file_and_list_dir(repo: Path) -> None:
+    list_dir, read_file = make_file_tools(repo)
+    assert list_dir.invoke({"path": "."}) == "pkg/\napp.py"  # .git hidden, dirs first
+    assert read_file.invoke({"path": "app.py"}) == "print('hello')\n"
+    assert read_file.invoke({"path": "nope.py"}).startswith("error: no such file")
+
+
+@pytest.mark.parametrize("path", ["../secret.txt", "pkg/../../secret.txt", "/etc/passwd"])
+def test_paths_outside_workspace_are_refused(repo: Path, path: str) -> None:
+    (repo.parent / "secret.txt").write_text("s3cret", encoding="utf-8")
+    _, read_file = make_file_tools(repo)
+    assert "outside the repository" in read_file.invoke({"path": path})
+
+
+def test_big_files_are_truncated(repo: Path) -> None:
+    (repo / "big.txt").write_text("x" * 30_000, encoding="utf-8")
+    _, read_file = make_file_tools(repo)
+    out = read_file.invoke({"path": "big.txt"})
+    assert out.endswith("[truncated, 10000 more characters]")
+
+
+def test_make_model_needs_provider_prefix() -> None:
+    with pytest.raises(ValueError, match="provider:model"):
+        make_model("claude-haiku-5-5")
+
+
+def test_make_model_builds_without_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    assert type(make_model("anthropic:claude-haiku-5-5")).__name__ == "ChatAnthropic"
+    assert type(make_model("ollama:qwen3-coder:30b")).__name__ == "ChatOllama"
