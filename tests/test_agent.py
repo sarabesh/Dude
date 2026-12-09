@@ -4,9 +4,9 @@ import pytest
 from fakes import call, scripted
 from langchain_core.messages import AIMessage
 
-from cda.agent import ask
-from cda.model import make_model
-from cda.tools.files import make_file_tools
+from dude.agent import ask
+from dude.model import make_model
+from dude.tools.files import make_file_tools
 
 
 @pytest.fixture

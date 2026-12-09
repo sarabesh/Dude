@@ -4,12 +4,12 @@ OpenInference's LangChain instrumentation records every model call and tool call
 OpenTelemetry "span" (one timed step, with inputs and outputs). We send those spans to:
 
 - `file`: one line of standard OTLP JSON per batch, appended to out/traces.jsonl
-  (CDA_TRACE_FILE). Any OpenTelemetry tool can read it back, e.g. the OTel Collector's
+  (DUDE_TRACE_FILE). Any OpenTelemetry tool can read it back, e.g. the OTel Collector's
   `otlpjsonfile` receiver replays it into Phoenix, Langfuse or Jaeger.
 - `otlp`: live to an OTLP/HTTP endpoint, set with the standard variable
   OTEL_EXPORTER_OTLP_TRACES_ENDPOINT (Phoenix: http://localhost:6006/v1/traces).
 
-Switch: CDA_TRACING=off (default) | file | otlp | file,otlp. LangSmith is separate
+Switch: DUDE_TRACING=off (default) | file | otlp | file,otlp. LangSmith is separate
 (LANGSMITH_TRACING) and works with or without this.
 """
 
@@ -92,21 +92,21 @@ class Tracing:
 
 
 def setup_tracing(setting: str | None = None) -> Tracing:
-    """Turn tracing on according to CDA_TRACING. Returns a handle (no-op when off)."""
-    raw = setting if setting is not None else os.getenv("CDA_TRACING", "off")
+    """Turn tracing on according to DUDE_TRACING. Returns a handle (no-op when off)."""
+    raw = setting if setting is not None else os.getenv("DUDE_TRACING", "off")
     targets = [t.strip().lower() for t in raw.split(",") if t.strip()]
     targets = [t for t in targets if t != "off"]
     unknown = set(targets) - {"file", "otlp"}
     if unknown:
-        raise ValueError(f"CDA_TRACING: unknown target(s) {sorted(unknown)}; use file and/or otlp")
+        raise ValueError(f"DUDE_TRACING: unknown target(s) {sorted(unknown)}; use file and/or otlp")
     if not targets:
         return Tracing()
 
     # service.name / project can be overridden with the standard OTEL_RESOURCE_ATTRIBUTES
-    resource = Resource.create({"service.name": "cda", "openinference.project.name": "cda"})
+    resource = Resource.create({"service.name": "dude", "openinference.project.name": "dude"})
     provider = TracerProvider(resource=resource)
     if "file" in targets:
-        path = Path(os.getenv("CDA_TRACE_FILE", str(DEFAULT_FILE)))
+        path = Path(os.getenv("DUDE_TRACE_FILE", str(DEFAULT_FILE)))
         provider.add_span_processor(SimpleSpanProcessor(OTLPJsonFileExporter(path)))
     if "otlp" in targets:
         from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter

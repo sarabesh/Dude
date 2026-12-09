@@ -6,10 +6,10 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "cda ask",
+      "name": "dude ask",
       "type": "debugpy",
       "request": "launch",
-      "module": "cda",
+      "module": "dude",
       "args": ["ask", "What does app.py do?"],
       "cwd": "${workspaceFolder}",
       "justMyCode": true,

@@ -8,9 +8,9 @@ TRACING_VARS = (
     "LANGSMITH_TRACING",
     "LANGCHAIN_TRACING_V2",
     "LANGSMITH_API_KEY",
-    "CDA_MODEL",
-    "CDA_TRACING",
-    "CDA_TRACE_FILE",
+    "DUDE_MODEL",
+    "DUDE_TRACING",
+    "DUDE_TRACE_FILE",
     "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
 )
 
@@ -22,4 +22,4 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         # even if a test's .env sets the variable again
         monkeypatch.setenv(var, "")
         monkeypatch.delenv(var)  # no traces sent to LangSmith from tests
-    monkeypatch.chdir(tmp_path)  # cda reads ./.env, so the repo's real .env is never loaded
+    monkeypatch.chdir(tmp_path)  # dude reads ./.env, so the repo's real .env is never loaded

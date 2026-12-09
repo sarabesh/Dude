@@ -1,8 +1,8 @@
 # AGENTS.md
 
-Conventions for anyone (human or AI) working on cda-agent.
+Conventions for anyone (human or AI) working on dude.
 
-- Python 3.12, `uv`; source in `src/cda/`, tests in `tests/`.
+- Python 3.12, `uv`; source in `src/dude/`, tests in `tests/`.
 - Before committing: `uv run pytest && uv run ruff check . && uv run ruff format --check . && uv run mypy` (mypy is strict).
 - Keep it small: add a file only when the step being built needs it.
 - Tests never call a real LLM: use the scripted fake model in `tests/fakes.py`.

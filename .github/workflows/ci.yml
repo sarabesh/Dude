@@ -1,4 +1,4 @@
-# CI for cda-agent: lint, types, tests on every PR to main and on main itself.
+# CI for dude: lint, types, tests on every PR to main and on main itself.
 name: ci
 
 on:
@@ -51,5 +51,5 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run pytest --cov=cda --cov-report=term-missing
-      - run: uv run cda --help
+      - run: uv run pytest --cov=dude --cov-report=term-missing
+      - run: uv run dude --help

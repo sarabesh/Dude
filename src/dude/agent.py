@@ -12,7 +12,7 @@ from langchain.agents import create_agent
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 
-from cda.tools.files import make_file_tools
+from dude.tools.files import make_file_tools
 
 ROLES = Path(__file__).parent / "roles"
 MAX_STEPS = 25  # LangGraph recursion limit: model + tool steps before we stop
@@ -41,8 +41,8 @@ def ask(model: BaseChatModel, workspace: Path, question: str) -> Answer:
         config={
             "recursion_limit": MAX_STEPS,
             # Labels shown in LangSmith when LANGSMITH_TRACING=true (ignored otherwise)
-            "run_name": "cda ask",
-            "tags": ["cda", "ask"],
+            "run_name": "dude ask",
+            "tags": ["dude", "ask"],
             "metadata": {"workspace": workspace.resolve().name},
         },
     )

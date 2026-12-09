@@ -1,13 +1,15 @@
-# cda-agent
+# dude
+
+**D**esperate **U**nemployed **D**eveloper's **E**ngine: an AI coding agent that works inside a DevSecOps pipeline.
 
 Our coding agent, built step by step. Today it does one thing: **answer questions about a
-repository** (`cda ask`), reading files through two jailed tools. Next: edit files and run
+repository** (`dude ask`), reading files through two jailed tools. Next: edit files and run
 commands (A2), then finish a real ticket (A3-A4). Plan: coding-devops-agent `docs/`.
 
 ## The code (6 files)
 ```
-src/cda/
-├── cli.py          `cda ask "..."`: load .env, start tracing, run the agent, print the answer
+src/dude/
+├── cli.py          `dude ask "..."`: load .env, start tracing, run the agent, print the answer
 ├── model.py        "provider:model" -> LangChain chat model (Anthropic, Ollama, ...)
 ├── tools/files.py  list_dir + read_file, locked to the workspace folder
 ├── agent.py        create_agent(model, tools, prompt) = the turn loop
@@ -22,15 +24,15 @@ uv sync
 uv run pytest --basetemp=.pytest-tmp && uv run ruff check . && uv run ruff format --check . && uv run mypy
 ```
 
-## Try the agent (A1: read-only `cda ask`)
+## Try the agent (A1: read-only `dude ask`)
 1. Keys: copy `.env.example` to `.env` (git-ignored) and fill in `ANTHROPIC_API_KEY`.
-   cda reads `./.env` from the folder you run it in; variables set in your shell win.
+   dude reads `./.env` from the folder you run it in; variables set in your shell win.
 2. A throwaway repo to explore: `git clone https://github.com/sarabesh/Jotter workspaces/jotter`
-3. Ask: `uv run cda ask "What does parse_tags do?"` (add `--model ollama:qwen3-coder` for Ollama)
+3. Ask: `uv run dude ask "What does parse_tags do?"` (add `--model ollama:qwen3-coder` for Ollama)
 
 ### Tracing, local (OpenTelemetry)
-`CDA_TRACING=file` (in `.env`) writes every model call and tool call as **standard OTLP JSON**
-to `out/traces.jsonl`, one span per line, one trace per run (root span `cda ask`). The file
+`DUDE_TRACING=file` (in `.env`) writes every model call and tool call as **standard OTLP JSON**
+to `out/traces.jsonl`, one span per line, one trace per run (root span `dude ask`). The file
 stays on your PC and any OpenTelemetry tool can read it.
 
 To **see it as a graph**, run Phoenix (local web UI) with its data in a folder of yours:
@@ -39,14 +41,14 @@ docker run -d --name phoenix -p 6006:6006 -v Z:\projects\cda-traces:/data -e PHO
 ```
 (Current Phoenix images turn login on by default, which also blocks trace uploads with 401.
 For a local, single-user viewer we switch it off; the port is only on your PC.)
-- Live: `CDA_TRACING=file,otlp` + `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://localhost:6006/v1/traces`
+- Live: `DUDE_TRACING=file,otlp` + `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://localhost:6006/v1/traces`
 - Saved files (also ones downloaded from CI): replay with the Collector config in
   [`observability/replay-collector.yaml`](observability/replay-collector.yaml), then open
   http://localhost:6006.
 
 ### Tracing with LangSmith (cloud, optional)
 Set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` in `.env` (key from smith.langchain.com).
-Every run then shows up in project `cda-dev` as a tree: model calls (full prompt, answer,
-tool calls, tokens) and tool calls (input, output). Runs are named `cda ask`, tagged
-`cda`/`ask`. **This sends prompts and file contents to LangSmith's cloud.** Tests never trace:
+Every run then shows up in project `dude-dev` as a tree: model calls (full prompt, answer,
+tool calls, tokens) and tool calls (input, output). Runs are named `dude ask`, tagged
+`dude`/`ask`. **This sends prompts and file contents to LangSmith's cloud.** Tests never trace:
 `tests/conftest.py` clears the tracing variables and ignores your `.env`.
