@@ -6,14 +6,16 @@ Our coding agent, built step by step. Today it does one thing: **answer question
 repository** (`dude ask`), reading files through two jailed tools. Next: edit files and run
 commands (A2), then finish a real ticket (A3-A4). Plan: coding-devops-agent `docs/`.
 
-## The code (6 files)
+## The code (8 files)
 ```
 src/dude/
-├── cli.py          `dude ask "..."`: load .env, start tracing, run the agent, print the answer
+├── cli.py          `dude ask "..."` / `dude code "..."`: load .env, start tracing, run, print
 ├── model.py        "provider:model" -> LangChain chat model (Anthropic, Ollama, ...)
-├── tools/files.py  list_dir, read_file, grep: locked to the workspace folder
-├── agent.py        create_agent(model, tools, prompt) = the turn loop
-├── roles/ask.md    the system prompt
+├── tools/files.py  list_dir, read_file, grep (+ write_file, edit_file in coder mode), locked to the workspace
+├── tools/policy.py protected paths the agent may never change (.github, .env, CHANGELOG, ...)
+├── tools/shell.py  bash tool (coder mode): Git Bash on Windows, timeout, no secrets passed down
+├── agent.py        create_agent(model, tools, prompt) = the turn loop; roles ask / coder pick the tools
+├── roles/*.md      system prompts: ask.md (read-only), coder.md (changes code)
 └── tracing.py      OpenTelemetry traces -> out/traces.jsonl and/or Phoenix
 ```
 Flow: `cli` -> `model` (pick LLM) -> `agent` (loop: LLM asks, `tools` run) -> answer printed.
@@ -24,11 +26,15 @@ uv sync
 uv run pytest --basetemp=.pytest-tmp && uv run ruff check . && uv run ruff format --check . && uv run mypy
 ```
 
-## Try the agent (A1: read-only `dude ask`)
+## Try the agent
 1. Keys: copy `.env.example` to `.env` (git-ignored) and fill in `ANTHROPIC_API_KEY`.
    dude reads `./.env` from the folder you run it in; variables set in your shell win.
 2. A throwaway repo to explore: `git clone https://github.com/sarabesh/Jotter workspaces/jotter`
-3. Ask: `uv run dude ask "What does parse_tags do?"` (add `--model ollama:qwen3-coder` for Ollama)
+3. Ask (read-only): `uv run dude ask "What does parse_tags do?"` (add `--model ollama:qwen3-coder` for Ollama)
+4. Code (changes files in the workspace, runs its tests):
+   `uv run dude code "Reject tags longer than 30 characters, with a test"`
+   then look: `git -C workspaces/jotter diff`. Undo everything:
+   `git -C workspaces/jotter checkout . ; git -C workspaces/jotter clean -fd`
 
 ### Tracing, local (OpenTelemetry)
 `DUDE_TRACING=file` (in `.env`) writes every model call and tool call as **standard OTLP JSON**

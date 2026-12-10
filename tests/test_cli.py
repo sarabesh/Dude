@@ -42,3 +42,26 @@ def test_dotenv_is_loaded_but_shell_wins(tmp_path: Path, monkeypatch: MonkeyPatc
     runner.invoke(app, ["ask", "q?", "--workspace", str(tmp_path)])
 
     assert used == ["ollama:from-dotenv", "ollama:from-shell"]
+
+
+def test_code_edits_files_in_the_workspace(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    (tmp_path / "app.py").write_text("print('hi')\n", encoding="utf-8")
+    model = scripted(
+        call("edit_file", path="app.py", old="'hi'", new="'hello'"),
+        call("bash", command="git --version"),
+        AIMessage(content="feat: say hello"),
+    )
+    monkeypatch.setattr("dude.cli.make_model", lambda name: model)
+    result = runner.invoke(app, ["code", "say hello", "--workspace", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "app.py").read_text(encoding="utf-8") == "print('hello')\n"
+    assert "feat: say hello" in result.output
+    assert "bash({'command': 'git --version'})" in result.output
+
+
+def test_ask_cannot_write(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    (tmp_path / "app.py").write_text("print('hi')\n", encoding="utf-8")
+    model = scripted(call("write_file", path="app.py", content="hacked"), AIMessage(content="done"))
+    monkeypatch.setattr("dude.cli.make_model", lambda name: model)
+    runner.invoke(app, ["ask", "q?", "--workspace", str(tmp_path)])
+    assert (tmp_path / "app.py").read_text(encoding="utf-8") == "print('hi')\n"  # unchanged
