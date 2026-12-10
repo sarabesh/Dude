@@ -40,7 +40,7 @@ def ask(model: BaseChatModel, workspace: Path, question: str) -> Answer:
         {"messages": [{"role": "user", "content": question}]},
         config={
             "recursion_limit": MAX_STEPS,
-            # Labels shown in LangSmith when LANGSMITH_TRACING=true (ignored otherwise)
+            # Labels for traces: the root span's name in Phoenix / LangSmith
             "run_name": "dude ask",
             "tags": ["dude", "ask"],
             "metadata": {"workspace": workspace.resolve().name},

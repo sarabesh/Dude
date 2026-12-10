@@ -11,7 +11,7 @@ commands (A2), then finish a real ticket (A3-A4). Plan: coding-devops-agent `doc
 src/dude/
 ├── cli.py          `dude ask "..."`: load .env, start tracing, run the agent, print the answer
 ├── model.py        "provider:model" -> LangChain chat model (Anthropic, Ollama, ...)
-├── tools/files.py  list_dir + read_file, locked to the workspace folder
+├── tools/files.py  list_dir, read_file, grep: locked to the workspace folder
 ├── agent.py        create_agent(model, tools, prompt) = the turn loop
 ├── roles/ask.md    the system prompt
 └── tracing.py      OpenTelemetry traces -> out/traces.jsonl and/or Phoenix

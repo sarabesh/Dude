@@ -3,7 +3,7 @@
 OpenInference's LangChain instrumentation records every model call and tool call as an
 OpenTelemetry "span" (one timed step, with inputs and outputs). We send those spans to:
 
-- `file`: one line of standard OTLP JSON per batch, appended to out/traces.jsonl
+- `file`: one line of standard OTLP JSON per finished span, appended to out/traces.jsonl
   (DUDE_TRACE_FILE). Any OpenTelemetry tool can read it back, e.g. the OTel Collector's
   `otlpjsonfile` receiver replays it into Phoenix, Langfuse or Jaeger.
 - `otlp`: live to an OTLP/HTTP endpoint, set with the standard variable
