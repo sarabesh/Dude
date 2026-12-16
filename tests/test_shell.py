@@ -12,7 +12,7 @@ def run(repo: Path, command: str) -> str:
 
 def test_runs_in_the_workspace_and_returns_exit_code(tmp_path: Path) -> None:
     assert run(tmp_path, "echo -n hi > hello.txt && wc -c < hello.txt") == "exit code 0\n2\n"
-    assert run(tmp_path, "echo oops >&2; exit 3") == "exit code 3\noops\n"  # stderr included
+    assert run(tmp_path, "echo oops >&2; exit 3") == "exit code 3\noops\n"
 
 
 @pytest.mark.parametrize(

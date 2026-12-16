@@ -13,7 +13,6 @@ from dude.tracing import setup_tracing
 
 
 def spans_in(path: Path) -> list[dict[str, object]]:
-    """All spans from an OTLP JSON lines file."""
     spans = []
     for line in path.read_text(encoding="utf-8").splitlines():
         for rs in json.loads(line)["resourceSpans"]:
@@ -25,7 +24,7 @@ def spans_in(path: Path) -> list[dict[str, object]]:
 def test_off_by_default() -> None:
     tracing = setup_tracing()
     assert tracing.targets == []
-    tracing.shutdown()  # no-op
+    tracing.shutdown()
 
 
 def test_unknown_target_is_rejected() -> None:
@@ -45,11 +44,11 @@ def test_agent_run_is_written_as_otlp_json(tmp_path: Path, monkeypatch: MonkeyPa
 
     spans = spans_in(trace_file)
     names = {s["name"] for s in spans}
-    assert "dude ask" in names  # our run_name is the root span
-    assert "read_file" in names  # tool call recorded
+    assert "dude ask" in names
+    assert "read_file" in names
     root = next(s for s in spans if s["name"] == "dude ask")
-    assert len(str(root["traceId"])) == 32  # hex ids, as the OTLP JSON spec requires
-    assert all(s["traceId"] == root["traceId"] for s in spans)  # one trace per run
+    assert len(str(root["traceId"])) == 32
+    assert all(s["traceId"] == root["traceId"] for s in spans)
 
 
 def test_cli_writes_traces_when_enabled(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
@@ -58,4 +57,4 @@ def test_cli_writes_traces_when_enabled(tmp_path: Path, monkeypatch: MonkeyPatch
     monkeypatch.setattr("dude.cli.make_model", lambda name: model)
     result = CliRunner().invoke(app, ["ask", "q?", "--workspace", str(tmp_path)])
     assert result.exit_code == 0
-    assert spans_in(tmp_path / "out" / "traces.jsonl")  # default path, relative to cwd
+    assert spans_in(tmp_path / "out" / "traces.jsonl")

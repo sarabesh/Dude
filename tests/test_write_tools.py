@@ -14,7 +14,6 @@ def repo(tmp_path: Path) -> Path:
 
 
 def tools(repo: Path) -> dict[str, BaseTool]:
-    """Coder-mode tools by name, e.g. tools(repo)["edit_file"]."""
     return {t.name: t for t in make_file_tools(repo, writable=True)}
 
 
@@ -38,15 +37,15 @@ def test_edit_file_replaces_exactly_one_match(repo: Path) -> None:
 @pytest.mark.parametrize(
     ("old", "expected"),
     [
-        ("nope", "found 0 times"),  # not there
-        (" = ", "found 2 times"),  # ambiguous: in both lines
+        ("nope", "found 0 times"),
+        (" = ", "found 2 times"),
         ("", "`old` is empty"),
     ],
 )
 def test_edit_file_refuses_unclear_edits(repo: Path, old: str, expected: str) -> None:
     out = tools(repo)["edit_file"].invoke({"path": "app.py", "old": old, "new": "?"})
     assert expected in out
-    assert (repo / "app.py").read_text(encoding="utf-8") == "x = 1\ny = 2\n"  # unchanged
+    assert (repo / "app.py").read_text(encoding="utf-8") == "x = 1\ny = 2\n"
 
 
 def test_edit_file_needs_an_existing_file(repo: Path) -> None:
@@ -73,4 +72,4 @@ def test_outside_or_directory_targets_are_refused(repo: Path, path: str) -> None
 def test_policy_allows_normal_code_and_tests() -> None:
     assert not is_protected("jotter/web.py")
     assert not is_protected("tests/test_tags.py")
-    assert not is_protected("docs/github-notes.md")  # only the .github folder is protected
+    assert not is_protected("docs/github-notes.md")

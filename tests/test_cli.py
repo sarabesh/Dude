@@ -32,7 +32,7 @@ def test_dotenv_is_loaded_but_shell_wins(tmp_path: Path, monkeypatch: MonkeyPatc
     used: list[str] = []
 
     def fake_make_model(name: str) -> object:
-        used.append(name)  # remember which model name the CLI picked
+        used.append(name)
         return scripted(AIMessage(content="ok"))
 
     monkeypatch.setattr("dude.cli.make_model", fake_make_model)
@@ -64,4 +64,4 @@ def test_ask_cannot_write(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     model = scripted(call("write_file", path="app.py", content="hacked"), AIMessage(content="done"))
     monkeypatch.setattr("dude.cli.make_model", lambda name: model)
     runner.invoke(app, ["ask", "q?", "--workspace", str(tmp_path)])
-    assert (tmp_path / "app.py").read_text(encoding="utf-8") == "print('hi')\n"  # unchanged
+    assert (tmp_path / "app.py").read_text(encoding="utf-8") == "print('hi')\n"

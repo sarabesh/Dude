@@ -1,9 +1,3 @@
-"""`bash` tool: run a command in the workspace (coder mode).
-
-A speed bump, not a sandbox: the denylist and clean environment stop accidents and
-obvious misuse. Real isolation comes from the container (A5).
-"""
-
 import os
 import re
 import shutil
@@ -19,25 +13,33 @@ DENY = re.compile(
     r"\bgit\s+push\b|\b(curl|wget|ssh|scp|sudo|Invoke-WebRequest)\b|\brm\s+-rf\s+[/~](\s|$)",
     re.IGNORECASE,
 )
-# Commands that work on files directly: the file tools do this with the workspace jail,
-# protected paths and output caps, so bash refuses them. Pipes like `... | tail` still work,
-# because only the first word of the command is checked.
 FILE_COMMANDS = {"cat", "head", "tail", "less", "more", "grep", "rg", "find", "ls", "sed", "awk"}
 USE_FILE_TOOLS = (
     "error: use the file tools for files (list_dir, grep, read_file, edit_file, write_file); "
     "bash is only for running programs such as tests, linters and git"
 )
-# Only these environment variables reach the command: no API keys or tokens.
 KEEP_ENV = {
-    "PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC",  # Windows basics
-    "HOME", "USERPROFILE", "USER", "USERNAME", "TEMP", "TMP", "TMPDIR",
-    "APPDATA", "LOCALAPPDATA", "LANG", "TERM",
-}  # fmt: skip
+    "PATH",
+    "PATHEXT",
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "WINDIR",
+    "COMSPEC",
+    "HOME",
+    "USERPROFILE",
+    "USER",
+    "USERNAME",
+    "TEMP",
+    "TMP",
+    "TMPDIR",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "LANG",
+    "TERM",
+}
 
 
 def find_shell() -> str:
-    """DUDE_SHELL if set. On Windows, Git Bash (plain `bash` there is often WSL's).
-    Elsewhere, bash on PATH."""
     if shell := os.getenv("DUDE_SHELL"):
         return shell
     if os.name == "nt":
@@ -52,7 +54,7 @@ def find_shell() -> str:
 
 def clean_env() -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if k.upper() in KEEP_ENV}
-    env["GIT_TERMINAL_PROMPT"] = "0"  # never wait for a password prompt
+    env["GIT_TERMINAL_PROMPT"] = "0"
     return env
 
 
@@ -70,13 +72,13 @@ def make_shell_tool(workspace: Path) -> BaseTool:
         if first_word in FILE_COMMANDS:
             return USE_FILE_TOOLS
         try:
-            result = subprocess.run(  # noqa: S603 - running the model's command is the point
+            result = subprocess.run(  # noqa: S603
                 [shell, "-c", command],
                 cwd=root,
                 env=clean_env(),
-                stdin=subprocess.DEVNULL,  # no interactive input: prompts fail instead of hang
+                stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,  # one stream, in the order things happened
+                stderr=subprocess.STDOUT,
                 text=True,
                 encoding="utf-8",
                 errors="replace",

@@ -1,14 +1,3 @@
-"""File tools, confined to the workspace: read (list_dir, read_file, grep) and, in coder
-mode, write (write_file, edit_file) with protected paths from policy.py.
-
-Rules for every tool:
-- Paths are relative to the workspace root; anything that resolves outside it
-  (`..`, absolute paths, symlinks pointing out) is refused.
-- A tool never raises into the agent: problems come back as an "error: ..." string
-  so the model can read it and correct itself.
-- Output is capped so one big file can't flood the context window.
-"""
-
 import re
 from pathlib import Path
 
@@ -26,7 +15,6 @@ class OutsideWorkspace(Exception):
 
 
 def resolve_in(root: Path, path: str) -> Path:
-    """Resolve `path` against `root` and refuse anything that ends up outside it."""
     target = (root / path).resolve()
     if not target.is_relative_to(root):
         raise OutsideWorkspace(path)
@@ -40,7 +28,6 @@ def cap(text: str) -> str:
 
 
 def make_file_tools(workspace: Path, writable: bool = False) -> list[BaseTool]:
-    """Read tools always; write tools only when writable=True (coder mode)."""
     root = workspace.resolve()
 
     @tool
@@ -96,7 +83,7 @@ def make_file_tools(workspace: Path, writable: bool = False) -> list[BaseTool]:
             try:
                 lines = f.read_text(encoding="utf-8").splitlines()
             except (UnicodeDecodeError, OSError):
-                continue  # binary or unreadable file: skip it
+                continue
             for n, line in enumerate(lines, start=1):
                 if regex.search(line):
                     matches.append(f"{f.relative_to(root).as_posix()}:{n}: {line.strip()}")
@@ -105,7 +92,6 @@ def make_file_tools(workspace: Path, writable: bool = False) -> list[BaseTool]:
         return "\n".join(matches) or "no matches"
 
     def writable_target(path: str) -> Path | str:
-        """The resolved path if the agent may change it, else an 'error: ...' message."""
         try:
             target = resolve_in(root, path)
         except OutsideWorkspace:

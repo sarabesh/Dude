@@ -19,6 +19,7 @@ src/dude/
 └── tracing.py      OpenTelemetry traces -> out/traces.jsonl and/or Phoenix
 ```
 Flow: `cli` -> `model` (pick LLM) -> `agent` (loop: LLM asks, `tools` run) -> answer printed.
+How each file works, in detail: [docs/](docs/README.md) (the code itself has no comments).
 
 ## Develop
 ```bash

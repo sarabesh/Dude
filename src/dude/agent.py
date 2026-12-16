@@ -1,12 +1,3 @@
-"""Build and run a LangChain agent in one of two roles.
-
-- `ask`:   read-only (list_dir, read_file, grep), answers a question.
-- `coder`: also write_file, edit_file and bash, changes code to complete a task.
-
-`create_agent` is the turn loop: ask the model -> run the tools it calls -> feed the
-results back -> repeat until the model answers without calling a tool.
-"""
-
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -21,7 +12,6 @@ from dude.tools.shell import make_shell_tool
 
 Role = Literal["ask", "coder"]
 ROLES = Path(__file__).parent / "roles"
-# LangGraph recursion limit: model + tool steps before we stop. Coding takes more steps.
 MAX_STEPS: dict[Role, int] = {"ask": 25, "coder": 60}
 
 
@@ -39,7 +29,7 @@ class Answer:
 
 def make_tools(workspace: Path, role: Role) -> list[BaseTool]:
     if role == "ask":
-        return make_file_tools(workspace)  # read-only
+        return make_file_tools(workspace)
     return [*make_file_tools(workspace, writable=True), make_shell_tool(workspace)]
 
 
@@ -53,7 +43,6 @@ def run_agent(model: BaseChatModel, workspace: Path, prompt: str, role: Role) ->
         {"messages": [{"role": "user", "content": prompt}]},
         config={
             "recursion_limit": MAX_STEPS[role],
-            # Labels for traces: the root span's name in Phoenix / LangSmith
             "run_name": f"dude {role}",
             "tags": ["dude", role],
             "metadata": {"workspace": workspace.resolve().name},
@@ -72,10 +61,8 @@ def run_agent(model: BaseChatModel, workspace: Path, prompt: str, role: Role) ->
 
 
 def ask(model: BaseChatModel, workspace: Path, question: str) -> Answer:
-    """Answer a question about the workspace without changing anything."""
     return run_agent(model, workspace, question, role="ask")
 
 
 def code(model: BaseChatModel, workspace: Path, task: str) -> Answer:
-    """Change code in the workspace to complete a task."""
     return run_agent(model, workspace, task, role="coder")
