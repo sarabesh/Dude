@@ -2,12 +2,14 @@ from pathlib import Path
 
 import pytest
 
+from dude import sandbox
+from dude.sandbox import LocalRunner
 from dude.tools import shell
 from dude.tools.shell import make_shell_tool
 
 
 def run(repo: Path, command: str) -> str:
-    return str(make_shell_tool(repo).invoke({"command": command}))
+    return str(make_shell_tool(LocalRunner(repo)).invoke({"command": command}))
 
 
 def test_runs_in_the_workspace_and_returns_exit_code(tmp_path: Path) -> None:
@@ -49,7 +51,7 @@ def test_long_commands_time_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
 def test_dude_shell_overrides_the_choice(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DUDE_SHELL", "/custom/bash")
-    assert shell.find_shell() == "/custom/bash"
+    assert sandbox.find_shell() == "/custom/bash"
 
 
 @pytest.mark.parametrize(

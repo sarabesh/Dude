@@ -1,6 +1,14 @@
-# Tools and guards
+# src/dude/tools: the agent's tools and guards
 
-Files: `src/dude/tools/files.py`, `src/dude/tools/policy.py`, `src/dude/tools/shell.py`.
+The code has no comments. This file explains every file in this folder. Read it before changing one, and update it in the same change. The rest of the package: [../README.md](../README.md).
+
+## Files
+| File | What it does | Section |
+|---|---|---|
+| `files.py` | `list_dir`, `read_file`, `grep`, `write_file`, `edit_file`, jailed to the workspace | [files.py](#filespy) |
+| `policy.py` | protected paths the agent may never write | [policy.py](#policypy) |
+| `shell.py` | the `bash` tool (coder mode): text checks, then hands the command to a runner | [shell.py](#shellpy) |
+| `__init__.py` | empty package marker | |
 
 ## How a tool reaches the model
 The model never sees the Python code. LangChain's `@tool` builds a description card from:
@@ -15,7 +23,9 @@ The model never sees the Python code. LangChain's `@tool` builds a description c
 - A tool never raises into the agent: problems come back as `error: ...` text, so the model can read it and correct itself.
 - Output is capped (`MAX_CHARS = 20_000`) so one big file can't flood the context window.
 
-## `files.py`
+---
+
+## files.py
 
 ### `resolve_in(root, path)`: the path jail
 1. `root / path` joins the paths. Joining with an absolute path (`C:/x`, `/etc/passwd`) throws the left side away, which is why the check below is needed.
@@ -24,7 +34,7 @@ The model never sees the Python code. LangChain's `@tool` builds a description c
 
 Resolving first and checking after turns every trick (`..`, absolute paths, symlinks) into one real destination. A text check like "contains `..`" is easy to fool. `root` is resolved once in `make_file_tools`.
 
-Limit: only the file tools use it. `bash` does not; that's what the sandbox (A2.5) is for.
+Limit: only the file tools use it. `bash` does not; that's what the sandbox is for (see `sandbox.py` in [../README.md](../README.md#sandboxpy)).
 
 ### `cap(text)`
 Keeps the first 20,000 characters and appends `[truncated, N more characters]` so the model knows it hasn't seen everything. `shell.py` reuses it.
@@ -68,7 +78,7 @@ Replaces the exact text `old`, which must appear **exactly once**:
 
 The file is unchanged on every error. Exact text stays correct after earlier edits move lines; line numbers would not.
 
-## `policy.py`
+## policy.py
 `PROTECTED` patterns, matched with `fnmatch` on the workspace-relative path with `/` separators, **ignoring case** (Windows treats `.ENV` and `.env` as the same file):
 | Pattern | Why |
 |---|---|
@@ -79,34 +89,16 @@ The file is unchanged on every error. Exact text stays correct after earlier edi
 
 Limit: `bash` can still write these. The final check has to run on the `git diff` (planned, gates step).
 
-## `shell.py`: the `bash` tool (coder mode)
-A speed bump, not a sandbox: the denylist and clean environment stop accidents and obvious misuse. Real isolation comes from the container (A2.5/A5).
+## shell.py
+`make_shell_tool(runner)` builds the `bash` tool (coder mode). It takes a `Runner` from `sandbox.py` ([../README.md](../README.md#sandboxpy)). The tool itself only checks the command text and formats the result; **where** the command runs is the runner's job (Docker sandbox by default, host with `DUDE_SANDBOX=none`).
 
-### `find_shell()`
-1. `DUDE_SHELL` if set
-2. Windows: Git Bash at `%ProgramFiles%\Git\bin\bash.exe`. Plain `bash` on PATH is usually WSL's (`C:\Windows\system32\bash.exe`).
-3. elsewhere: `bash` on PATH
-
-### Checks before running
+### Checks before running (nudges, not walls)
 - `DENY` (case-insensitive regex): `git push`, `curl`, `wget`, `ssh`, `scp`, `sudo`, `Invoke-WebRequest`, `rm -rf /` or `rm -rf ~`.
-- `FILE_COMMANDS` (`cat`, `head`, `tail`, `less`, `more`, `grep`, `rg`, `find`, `ls`, `sed`, `awk`): if the command's **first word** is one of them, it returns `USE_FILE_TOOLS`, pointing the model to the file tools. The file tools have the jail, protected paths and caps; bash doesn't. Only the first word is checked, so `uv run pytest | tail -5` still works. Live runs showed models reaching for `cat`/`grep` out of habit.
+- `FILE_COMMANDS` (`cat`, `head`, `tail`, `less`, `more`, `grep`, `rg`, `find`, `ls`, `sed`, `awk`): if the command's **first word** is one of them, it returns `USE_FILE_TOOLS`, pointing the model to the file tools, which have the jail, protected paths and caps. Only the first word is checked, so `uv run pytest | tail -5` still works. Live runs showed models reaching for `cat`/`grep` out of habit.
 
-### `clean_env()`
-Only `KEEP_ENV` variables reach the command: `PATH`, `PATHEXT`, `SYSTEMROOT`, `SYSTEMDRIVE`, `WINDIR`, `COMSPEC` (Windows basics), `HOME`, `USERPROFILE`, `USER`, `USERNAME`, `TEMP`, `TMP`, `TMPDIR`, `APPDATA`, `LOCALAPPDATA`, `LANG`, `TERM`. API keys and tokens are not passed down. An allowlist blocks new secret variables automatically. `GIT_TERMINAL_PROMPT=0` makes git fail instead of waiting for a password.
+Both are easy to get around (`python -c …`, `cd x && cat f`); they steer the model. The sandbox is the wall.
 
-### Running
-`subprocess.run([shell, "-c", command], ...)`:
-| Setting | Why |
-|---|---|
-| `cwd=root` | runs in the workspace |
-| `env=clean_env()` | no secrets |
-| `stdin=DEVNULL` | commands that wait for input fail fast instead of hanging |
-| `stderr=STDOUT` | one stream, in the order things happened |
-| `encoding="utf-8", errors="replace"` | odd output never crashes it |
-| `timeout=TIMEOUT_S` (120) | returns `error: timed out after 120s` |
+### Result
+`runner.run(command, TIMEOUT_S)` (120 s) returns a `Ran`. Timed out: `error: timed out after 120s: …`. Otherwise `exit code N` plus the output, capped with `cap()`.
 
-The result is `exit code N` plus the capped output. `subprocess.run` blocks until the command ends.
-
-`# noqa: S603` on that call: ruff's security rule warns about running untrusted input. Running the model's command is this tool's job; the guards are listed above and the container is the wall.
-
-Known limit: on timeout Python kills only the direct child (bash); grandchildren like `uv` or `pytest` can keep running. Planned fix in the sandbox: `timeout` inside the container and removing the container at the end of the run.
+The tool description tells the model: no network, dependencies already installed, each call starts a fresh shell in the repository root.

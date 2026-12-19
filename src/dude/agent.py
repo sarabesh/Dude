@@ -1,12 +1,14 @@
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 from langchain.agents import create_agent
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool
 
+from dude.sandbox import Runner, open_runner
 from dude.tools.files import make_file_tools
 from dude.tools.shell import make_shell_tool
 
@@ -27,27 +29,24 @@ class Answer:
     output_tokens: int = 0
 
 
-def make_tools(workspace: Path, role: Role) -> list[BaseTool]:
-    if role == "ask":
-        return make_file_tools(workspace)
-    return [*make_file_tools(workspace, writable=True), make_shell_tool(workspace)]
-
-
-def build_agent(model: BaseChatModel, workspace: Path, role: Role) -> Any:
-    return create_agent(model, tools=make_tools(workspace, role), system_prompt=load_role(role))
-
-
 def run_agent(model: BaseChatModel, workspace: Path, prompt: str, role: Role) -> Answer:
-    agent = build_agent(model, workspace, role)
-    state = agent.invoke(
-        {"messages": [{"role": "user", "content": prompt}]},
-        config={
-            "recursion_limit": MAX_STEPS[role],
-            "run_name": f"dude {role}",
-            "tags": ["dude", role],
-            "metadata": {"workspace": workspace.resolve().name},
-        },
+    opener: AbstractContextManager[Runner | None] = (
+        open_runner(workspace) if role == "coder" else nullcontext()
     )
+    with opener as runner:
+        tools: list[BaseTool] = make_file_tools(workspace, writable=role == "coder")
+        if runner is not None:
+            tools.append(make_shell_tool(runner))
+        agent = create_agent(model, tools=tools, system_prompt=load_role(role))
+        state = agent.invoke(
+            {"messages": [{"role": "user", "content": prompt}]},
+            config={
+                "recursion_limit": MAX_STEPS[role],
+                "run_name": f"dude {role}",
+                "tags": ["dude", role],
+                "metadata": {"workspace": workspace.resolve().name},
+            },
+        )
     answer = Answer(text="")
     for msg in state["messages"]:
         if not isinstance(msg, AIMessage):

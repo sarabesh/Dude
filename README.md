@@ -6,20 +6,23 @@ Our coding agent, built step by step. Today it does one thing: **answer question
 repository** (`dude ask`), reading files through two jailed tools. Next: edit files and run
 commands (A2), then finish a real ticket (A3-A4). Plan: coding-devops-agent `docs/`.
 
-## The code (8 files)
+## The code (9 files + sandbox/Dockerfile)
 ```
 src/dude/
 ├── cli.py          `dude ask "..."` / `dude code "..."`: load .env, start tracing, run, print
 ├── model.py        "provider:model" -> LangChain chat model (Anthropic, Ollama, ...)
 ├── tools/files.py  list_dir, read_file, grep (+ write_file, edit_file in coder mode), locked to the workspace
 ├── tools/policy.py protected paths the agent may never change (.github, .env, CHANGELOG, ...)
-├── tools/shell.py  bash tool (coder mode): Git Bash on Windows, timeout, no secrets passed down
+├── tools/shell.py  bash tool (coder mode): text checks, then hands the command to a runner
+├── sandbox.py      runners: Docker sandbox (default) or host (DUDE_SANDBOX=none)
 ├── agent.py        create_agent(model, tools, prompt) = the turn loop; roles ask / coder pick the tools
 ├── roles/*.md      system prompts: ask.md (read-only), coder.md (changes code)
 └── tracing.py      OpenTelemetry traces -> out/traces.jsonl and/or Phoenix
 ```
 Flow: `cli` -> `model` (pick LLM) -> `agent` (loop: LLM asks, `tools` run) -> answer printed.
-How each file works, in detail: [docs/](docs/README.md) (the code itself has no comments).
+How each file works, in detail: the `README.md` in its folder (the code itself has no comments):
+[src/dude](src/dude/README.md), [src/dude/tools](src/dude/tools/README.md), [sandbox](sandbox/README.md),
+[tests](tests/README.md), [observability](observability/README.md).
 
 ## Develop
 ```bash
@@ -32,7 +35,10 @@ uv run pytest --basetemp=.pytest-tmp && uv run ruff check . && uv run ruff forma
    dude reads `./.env` from the folder you run it in; variables set in your shell win.
 2. A throwaway repo to explore: `git clone https://github.com/sarabesh/Jotter workspaces/jotter`
 3. Ask (read-only): `uv run dude ask "What does parse_tags do?"` (add `--model ollama:qwen3-coder` for Ollama)
-4. Code (changes files in the workspace, runs its tests):
+4. Sandbox for `dude code` (Docker Desktop running; once, and after Dockerfile changes):
+   `docker build -t dude-sandbox sandbox`. Its commands then run in a locked-down container
+   (only the workspace, no network, no keys). `DUDE_SANDBOX=none` runs them on the host instead.
+5. Code (changes files in the workspace, runs its tests):
    `uv run dude code "Reject tags longer than 30 characters, with a test"`
    then look: `git -C workspaces/jotter diff`. Undo everything:
    `git -C workspaces/jotter checkout . ; git -C workspaces/jotter clean -fd`

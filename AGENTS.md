@@ -5,7 +5,15 @@ Conventions for anyone (human or AI) working on dude.
 - Python 3.12, `uv`; source in `src/dude/`, tests in `tests/`.
 - Before committing: `uv run pytest && uv run ruff check . && uv run ruff format --check . && uv run mypy` (mypy is strict).
 - Keep it small: add a file only when the step being built needs it.
-- **No comments in code.** Explanations go in `docs/` (one md file per area, see `docs/README.md`); update the doc when you change the code. Exceptions: `@tool` docstrings (they are the model's tool descriptions), `# type: ignore[...]` / `# noqa: ...` directives, and CLI `help=` text.
+- **Every folder explains itself in its own `README.md`.** Before changing a file, read the `README.md` in its folder; after changing it, update that README in the same change. A new folder gets a README: a one-line purpose, a `Files` table, then one `##` section per file.
+  | Folder | README covers |
+  |---|---|
+  | `src/dude/` | cli, model, agent + roles, sandbox runner, tracing, and the flow of one run |
+  | `src/dude/tools/` | file tools, protected paths, the `bash` tool |
+  | `sandbox/` | the sandbox image (Dockerfile) |
+  | `tests/` | test setup, the fake LLM, what each test checks |
+  | `observability/` | replaying saved traces |
+- **No comments in code.** What a comment would say goes in the folder's `README.md`. Exceptions: `@tool` docstrings (they are the model's tool descriptions), `# type: ignore[...]` / `# noqa: ...` directives, and CLI `help=` text.
 - Tests never call a real LLM: use the scripted fake model in `tests/fakes.py`.
 - Tools never crash the agent: errors come back as text the model can read. File tools stay inside the workspace.
 - No GitHub credentials inside the agent.

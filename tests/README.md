@@ -1,0 +1,49 @@
+# tests: how the tests work and what each one checks
+
+The code has no comments. This file explains every file in this folder. Read it before changing one, and update it in the same change. The code under test: [../src/dude/README.md](../src/dude/README.md).
+
+Run: `uv run pytest --basetemp=.pytest-tmp`. All offline: no real LLM, no key, no network. `--basetemp` keeps pytest's temp folders inside the project; without it pytest uses `%TEMP%\pytest-of-<user>`, which fails with `PermissionError` if that folder was created with other permissions.
+
+## Files
+| File | What it does |
+|---|---|
+| `conftest.py` | shared setup before every test: clean environment, host mode, temp folder |
+| `fakes.py` | the scripted fake LLM |
+| `test_agent.py` | loop, read tools, `make_model` |
+| `test_write_tools.py` | `write_file`, `edit_file`, protected paths |
+| `test_shell.py` | the `bash` tool on the host |
+| `test_sandbox.py` | runner switch and the Docker sandbox |
+| `test_cli.py` | the `dude` command end to end |
+| `test_tracing.py` | OpenTelemetry output |
+
+## pytest features used
+| Feature | Meaning |
+|---|---|
+| `test_*` functions with `assert` | pytest finds and runs them |
+| fixtures | ingredients passed in by parameter name, e.g. `repo`, `tmp_path` (fresh empty folder per test), `monkeypatch` (temporary env or attribute changes, undone afterwards) |
+| `@pytest.mark.parametrize` | the same test with several inputs |
+| `@pytest.mark.skipif` | skip when a condition holds (Docker tests without Docker) |
+| `pytest.raises` | the code must raise this error |
+| `conftest.py` | shared fixtures; `autouse=True` runs before every test |
+
+---
+
+## conftest.py
+Keeps tests offline and independent of your real keys and `.env`. Before every test, for each of `LANGSMITH_TRACING`, `LANGCHAIN_TRACING_V2`, `LANGSMITH_API_KEY`, `DUDE_MODEL`, `DUDE_TRACING`, `DUDE_TRACE_FILE`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `DUDE_SHELL`, `DUDE_SANDBOX`, `DUDE_SANDBOX_IMAGE`:
+- `setenv("")` first, so pytest records the original value and restores it afterwards (deleting an absent variable records nothing, and a test's `.env` could set it again)
+- then `delenv`, so no traces go to LangSmith or Phoenix from tests
+
+Then `DUDE_SANDBOX=none` (tests run `bash` on the host, no Docker needed) and `chdir(tmp_path)`: dude reads `./.env`, so the repo's real `.env` is never loaded.
+
+## fakes.py
+`ScriptedModel` subclasses LangChain's `GenericFakeChatModel` and returns pre-written messages in order. `bind_tools` returns itself because the script already decides which tools get called (`# type: ignore[override]`: the signature differs from the base class). Helpers: `scripted(*messages)`, `call(name, **args)` (an AI message that calls a tool). The real loop and real tools run; only the LLM is pretend.
+
+## What each test file checks
+| File | Checks |
+|---|---|
+| `test_agent.py` | the loop runs a tool then answers; `list_dir` hides `.git` and lists folders first; `read_file`; path escapes refused (parametrized, also for grep); big files truncated; grep finds `file:line`, searches one file, skips `.git` (`.git/HEAD` also contains the word but isn't matched), reports bad patterns and missing paths, stops at 100; `make_model` needs a provider and builds Anthropic and Ollama models without network |
+| `test_write_tools.py` | read-only mode has no write tools; `write_file` creates folders; `edit_file` replaces exactly once; not found / ambiguous (` = ` is in both lines) / empty edits refused and the file unchanged; protected paths refused, including `.ENV`; outside paths and directories refused; normal code allowed (`docs/github-notes.md` is fine, only the `.github` folder is protected) |
+| `test_shell.py` | (through `LocalRunner`) runs in the workspace and returns the exit code, stderr included; denylisted commands refused; file commands point to the file tools; piping into `tail` works; normal `rm -rf junk` and `git` allowed; `ANTHROPIC_API_KEY` and `GITHUB_TOKEN` are empty inside; timeout (shortened to 1 s); `DUDE_SHELL` override |
+| `test_sandbox.py` | `DUDE_SANDBOX=none` gives `LocalRunner`; unknown modes rejected. **Docker tests** (skipped unless Docker runs and `dude-sandbox` is built; `docker_ready()` decides): only the workspace is shared (a file made inside shows up on the host, `/c` doesn't exist), no network, `ANTHROPIC_API_KEY` empty, runs as uid 1000, system files read-only, timeout kills the command. The `box` fixture is a generator: it yields the running sandbox to the test, and the `with open_runner(...)` around the `yield` removes the container afterwards |
+| `test_cli.py` | `--version`; `ask` prints the answer and tool calls; `.env` loaded but the shell wins; `code` edits a file and runs bash; `ask` cannot write (the fake model tries `write_file`, the file is unchanged) |
+| `test_tracing.py` | off by default (`shutdown()` is a no-op); unknown targets rejected; a run is written as OTLP JSON: `dude ask` root span, `read_file` span, 32-character hex trace id, one trace id per run; the CLI writes `out/traces.jsonl` (default path, relative to the current folder) when enabled |

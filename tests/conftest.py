@@ -11,6 +11,8 @@ TRACING_VARS = (
     "DUDE_TRACE_FILE",
     "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
     "DUDE_SHELL",
+    "DUDE_SANDBOX",
+    "DUDE_SANDBOX_IMAGE",
 )
 
 
@@ -19,4 +21,5 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for var in TRACING_VARS:
         monkeypatch.setenv(var, "")
         monkeypatch.delenv(var)
+    monkeypatch.setenv("DUDE_SANDBOX", "none")
     monkeypatch.chdir(tmp_path)
