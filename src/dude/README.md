@@ -66,9 +66,20 @@ Runs before every command:
 | Command | Role | What it does |
 |---|---|---|
 | `dude ask "question"` | `ask` | read-only agent answers a question about the workspace |
-| `dude code "task"` | `coder` | agent changes code, runs checks, then prints a hint to `git -C <workspace> diff` |
+| `dude code "task"` | `coder` | agent changes code, runs checks; then the protected-paths check below |
 
 The help text for each command is passed as `help=` in `@app.command(...)`.
+
+### Protected-paths check after `dude code`
+The file tools refuse protected paths, but `bash` can still write them. So after the agent finishes, `code_cmd` calls `protected_changes(workspace)` from `tools/policy.py`, which asks git what changed (see [tools/README.md](tools/README.md#policypy)). It checks the **result**, so it doesn't matter how a file was changed.
+
+| Outcome | Output (stderr) | Exit code |
+|---|---|---|
+| nothing protected changed | `see the changes: git -C <workspace> diff` | 0 |
+| protected paths changed | `error: the agent changed protected paths:` + the list + a `git status` hint | 1 |
+| git can't tell (the workspace is not a git root) | `error: protected paths not checked: …` | 1 |
+
+Nothing is undone automatically; you review. Exit code 1 lets a script or CI job see that the run must not be used. `raise typer.Exit(1) from e` keeps the original error attached for debugging.
 
 ## model.py
 `make_model(name, **kwargs)` turns a `"provider:model"` name into a LangChain chat model.
@@ -162,12 +173,17 @@ your PC
 | `execute(argv, timeout, …)` | the one place that calls `subprocess.run`: stdin closed, stderr merged into stdout, UTF-8 with replacement, timeout. `# noqa: S603` because running commands is its job |
 | `LocalRunner` | host mode: `find_shell()` (`DUDE_SHELL`, else Git Bash on Windows, else `bash` on PATH) + `clean_env()` (env allowlist `KEEP_ENV`, so keys are not passed) |
 | `docker(*args)` | runs one docker command for setup and raises `RuntimeError` if it fails |
+| `mounts(workspace)` | the `--mount` arguments: workspace read-write at `/work`, its `.git` read-only on top |
 | `DockerSandbox` | `start` / `install` / `run` / `stop`, below |
 | `open_runner(workspace)` | a context manager (`@contextmanager`): picks the runner from `DUDE_SANDBOX`, and for Docker guarantees `stop()` in `finally`, even when the run fails. Typed `Generator[Runner, None, None]`: typing it `Iterator` makes editors mark `@contextmanager` as deprecated |
 
 ### `DockerSandbox` lifecycle
 1. **Checks:** `docker` on PATH, and the image exists (`docker image inspect`). Otherwise an error says to start Docker or build the image.
-2. **`docker run --detach`** with `HARDENING` and the workspace bind-mounted at `/work`. The image's `CMD` is `sleep infinity`, which keeps the container alive waiting for commands. Label `dude.sandbox=1` makes leftovers easy to find: `docker ps -a --filter label=dude.sandbox=1`.
+2. **`docker run --detach`** with `HARDENING` and the mounts from `mounts(workspace)`:
+   - the workspace, read-write, at `/work`
+   - if it exists, the workspace's `.git` again on top, at `/work/.git`, `readonly`. Reading git works inside (`git status`, `git diff`, `git log`); writing `.git` fails (`git add`, `git commit`, and above all `.git/hooks/*` and `.git/config`, which would otherwise run code on the host at your next `git commit`)
+
+   The image's `CMD` is `sleep infinity`, which keeps the container alive waiting for commands. Label `dude.sandbox=1` makes leftovers easy to find: `docker ps -a --filter label=dude.sandbox=1`.
 3. **`install`**: if the workspace has `pyproject.toml`, runs `uv sync --locked` (or `uv sync` without a lockfile) **with network**, up to 10 minutes (`INSTALL_TIMEOUT_S`).
 4. **`docker network disconnect bridge`**: from here on the container has no network at all.
 5. **`run(command, timeout)`** for every `bash` call:
@@ -191,11 +207,11 @@ If setup fails, the container is removed before the error is raised.
 | `--memory 2g`, `--cpus 2` | eating the PC's RAM and CPU |
 | `--pids-limit 256` | fork bombs |
 | bind mount of the workspace only | seeing any other folder of the PC |
+| `.git` mounted again `readonly` | planting git hooks or config that would run on the host |
 | no `--env` with secrets | the LLM key and tokens never enter the container |
 
 ### What the sandbox does not fix
-- `/work` is the repo and is mounted read-write, so commands can still change `.github/`, delete tests or write bad code **inside the repo**. That's for the next layer: a protected-paths check on the final `git diff`, gates, and PR review.
-- `.git/` is writable too: a planted git hook would run on the host at the next `git commit`. Planned fix: mount `.git` read-only.
+- `/work` is the repo and is mounted read-write, so commands can still change `.github/`, delete tests or write bad code **inside the repo**. The next layers catch that: the protected-paths check after `dude code` (see [cli.py](#protected-paths-check-after-dude-code)), and later the gates and PR review.
 - Not covered yet: CI. There the plan is the same runner on the GitHub runner VM; see `coding-devops-agent/docs/decisions.md`.
 
 ## tracing.py

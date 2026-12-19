@@ -6,7 +6,7 @@ The code has no comments. This file explains every file in this folder. Read it 
 | File | What it does | Section |
 |---|---|---|
 | `files.py` | `list_dir`, `read_file`, `grep`, `write_file`, `edit_file`, jailed to the workspace | [files.py](#filespy) |
-| `policy.py` | protected paths the agent may never write | [policy.py](#policypy) |
+| `policy.py` | protected paths the agent may never write, and the after-run check of what git says changed | [policy.py](#policypy) |
 | `shell.py` | the `bash` tool (coder mode): text checks, then hands the command to a runner | [shell.py](#shellpy) |
 | `__init__.py` | empty package marker | |
 
@@ -87,7 +87,23 @@ The file is unchanged on every error. Exact text stays correct after earlier edi
 | `.env`, `.env.*` | secrets |
 | `CHANGELOG.md`, `.release-please-manifest.json`, `release-please-config.json` | owned by release-please |
 
-Limit: `bash` can still write these. The final check has to run on the `git diff` (planned, gates step).
+`is_protected` is used by the file tools (via `writable_target`) during the run. `bash` can still write these paths, so there is a second check on the **result**:
+
+### `changed_paths(workspace)`
+1. Refuses a workspace without its own `.git` (`RuntimeError`). Otherwise git would find a parent repository and report paths relative to that one: pytest's temp folders sit inside the cda-agent repo, which is how this was found.
+2. Runs `git -C <workspace> status --porcelain=v1 -z --untracked-files=all`: every modified, added, deleted, renamed and new file, including files inside new folders.
+   - `--porcelain=v1`: a stable, machine-readable format: two status letters, a space, the path
+   - `-z`: entries end with a NUL character instead of a newline, and paths are never quoted, so odd file names can't confuse the parsing
+3. Keeps the path of each entry (`entry[3:]`). For a rename or copy (status letter `R` or `C`), the next entry is the old path, which is kept too: moving `old.yml` to `.github/ci.yml` must count.
+4. A git error or timeout raises `RuntimeError`, so the caller fails closed instead of skipping the check.
+
+### `protected_changes(workspace)`
+`changed_paths` filtered by `is_protected`. Used by `dude code` after the agent finishes (see [../README.md](../README.md#protected-paths-check-after-dude-code)); empty means fine.
+
+Limits:
+- Files git ignores (often `.env`) don't appear in `git status`, so they aren't checked. Writing one is low risk: dude never reads the workspace's `.env`.
+- `.git/` itself never appears in `git status`; inside the sandbox it is mounted read-only instead (see `mounts` in [../README.md](../README.md#sandboxpy)).
+- A protected file already changed before the run is reported too; start from a clean workspace.
 
 ## shell.py
 `make_shell_tool(runner)` builds the `bash` tool (coder mode). It takes a `Runner` from `sandbox.py` ([../README.md](../README.md#sandboxpy)). The tool itself only checks the command text and formats the result; **where** the command runs is the runner's job (Docker sandbox by default, host with `DUDE_SANDBOX=none`).
