@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from dude import __version__
 from dude.agent import Answer, ask, code
 from dude.model import make_model
+from dude.tools.policy import protected_changes
 from dude.tracing import setup_tracing
 
 app = typer.Typer(help="dude: our coding agent.")
@@ -54,4 +55,15 @@ def code_cmd(
     task: str, workspace: Workspace = DEFAULT_WORKSPACE, model: Model = DEFAULT_MODEL
 ) -> None:
     print_answer(code(make_model(model), workspace, task), model)
+    try:
+        protected = protected_changes(workspace)
+    except RuntimeError as e:
+        typer.echo(f"\nerror: protected paths not checked: {e}", err=True)
+        raise typer.Exit(1) from e
+    if protected:
+        typer.echo("\nerror: the agent changed protected paths:", err=True)
+        for path in protected:
+            typer.echo(f"    {path}", err=True)
+        typer.echo(f"review and undo them: git -C {workspace} status", err=True)
+        raise typer.Exit(1)
     typer.echo(f"\nsee the changes: git -C {workspace} diff", err=True)

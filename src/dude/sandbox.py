@@ -115,6 +115,14 @@ def docker(*args: str, timeout: int = 120) -> str:
     return ran.output.strip()
 
 
+def mounts(workspace: Path) -> list[str]:
+    root = workspace.resolve()
+    args = ["--mount", f"type=bind,source={root},target=/work"]
+    if (root / ".git").exists():
+        args += ["--mount", f"type=bind,source={root / '.git'},target=/work/.git,readonly"]
+    return args
+
+
 class DockerSandbox(Runner):
     def __init__(self, container: str) -> None:
         self.container = container
@@ -137,8 +145,7 @@ class DockerSandbox(Runner):
             "--label",
             "dude.sandbox=1",
             *HARDENING,
-            "--mount",
-            f"type=bind,source={workspace.resolve()},target=/work",
+            *mounts(workspace),
             "--workdir",
             "/work",
             image,

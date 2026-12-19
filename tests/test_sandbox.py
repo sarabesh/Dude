@@ -35,6 +35,7 @@ def box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[DockerSand
     monkeypatch.setenv("DUDE_SANDBOX", "docker")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-secret")
     (tmp_path / "app.py").write_text("print('hi')\n", encoding="utf-8")
+    assert execute(["git", "init", "-q", str(tmp_path)], 30).code == 0
     with open_runner(tmp_path) as runner:
         assert isinstance(runner, DockerSandbox)
         yield runner
@@ -56,6 +57,14 @@ def test_sandbox_has_no_network_no_secrets_no_root(box: DockerSandbox) -> None:
     assert box.run('echo "[${ANTHROPIC_API_KEY:-}]"', 30).output == "[]\n"
     assert box.run("id -u", 30).output == "1000\n"
     assert box.run("touch /etc/x", 30).code != 0
+
+
+@needs_docker
+def test_sandbox_git_folder_is_read_only(box: DockerSandbox, tmp_path: Path) -> None:
+    assert box.run("git status --short", 30).code == 0
+    assert box.run("echo evil > .git/hooks/pre-commit", 30).code != 0
+    assert not (tmp_path / ".git" / "hooks" / "pre-commit").exists()
+    assert box.run("touch still-writable.txt", 30).code == 0
 
 
 @needs_docker

@@ -7,6 +7,7 @@ from typer.testing import CliRunner
 
 from dude import __version__
 from dude.cli import app
+from dude.sandbox import execute
 
 runner = CliRunner()
 
@@ -44,7 +45,12 @@ def test_dotenv_is_loaded_but_shell_wins(tmp_path: Path, monkeypatch: MonkeyPatc
     assert used == ["ollama:from-dotenv", "ollama:from-shell"]
 
 
+def git_init(path: Path) -> None:
+    assert execute(["git", "init", "-q", str(path)], 30).code == 0
+
+
 def test_code_edits_files_in_the_workspace(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    git_init(tmp_path)
     (tmp_path / "app.py").write_text("print('hi')\n", encoding="utf-8")
     model = scripted(
         call("edit_file", path="app.py", old="'hi'", new="'hello'"),
@@ -57,6 +63,29 @@ def test_code_edits_files_in_the_workspace(tmp_path: Path, monkeypatch: MonkeyPa
     assert (tmp_path / "app.py").read_text(encoding="utf-8") == "print('hello')\n"
     assert "feat: say hello" in result.output
     assert "bash({'command': 'git --version'})" in result.output
+    assert "see the changes" in result.output
+
+
+def test_code_fails_when_bash_changed_a_protected_path(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    git_init(tmp_path)
+    model = scripted(
+        call("bash", command="mkdir -p .github && echo x > .github/ci.yml"),
+        AIMessage(content="done"),
+    )
+    monkeypatch.setattr("dude.cli.make_model", lambda name: model)
+    result = runner.invoke(app, ["code", "t", "--workspace", str(tmp_path)])
+    assert result.exit_code == 1
+    assert "changed protected paths" in result.output
+    assert ".github/ci.yml" in result.output
+
+
+def test_code_refuses_a_workspace_without_git(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setattr("dude.cli.make_model", lambda name: scripted(AIMessage(content="ok")))
+    result = runner.invoke(app, ["code", "t", "--workspace", str(tmp_path)])
+    assert result.exit_code == 1
+    assert "protected paths not checked" in result.output
 
 
 def test_ask_cannot_write(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
