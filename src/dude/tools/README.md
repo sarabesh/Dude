@@ -8,6 +8,7 @@ The code has no comments. This file explains every file in this folder. Read it 
 | `files.py` | `list_dir`, `read_file`, `grep`, `write_file`, `edit_file`, jailed to the workspace | [files.py](#filespy) |
 | `policy.py` | protected paths the agent may never write, and the after-run check of what git says changed | [policy.py](#policypy) |
 | `shell.py` | the `bash` tool (coder mode): text checks, then hands the command to a runner | [shell.py](#shellpy) |
+| `finish.py` | the `finish` tool (coder mode): the agent's summary and commit message end the run | [finish.py](#finishpy) |
 | `__init__.py` | empty package marker | |
 
 ## How a tool reaches the model
@@ -97,8 +98,7 @@ The file is unchanged on every error. Exact text stays correct after earlier edi
 3. Keeps the path of each entry (`entry[3:]`). For a rename or copy (status letter `R` or `C`), the next entry is the old path, which is kept too: moving `old.yml` to `.github/ci.yml` must count.
 4. A git error or timeout raises `RuntimeError`, so the caller fails closed instead of skipping the check.
 
-### `protected_changes(workspace)`
-`changed_paths` filtered by `is_protected`. Used by `dude code` after the agent finishes (see [../README.md](../README.md#protected-paths-check-after-dude-code)); empty means fine.
+`run_task` uses it twice (see the `agent.py` section of [../README.md](../README.md#agentpy)): before the run, as the "is this a git root?" check, and after the run, for `files_changed`; the ones matching `is_protected` are `protected_changes` and make the run `blocked`.
 
 Limits:
 - Files git ignores (often `.env`) don't appear in `git status`, so they aren't checked. Writing one is low risk: dude never reads the workspace's `.env`.
@@ -118,3 +118,19 @@ Both are easy to get around (`python -c …`, `cd x && cat f`); they steer the m
 `runner.run(command, TIMEOUT_S)` (120 s) returns a `Ran`. Timed out: `error: timed out after 120s: …`. Otherwise `exit code N` plus the output, capped with `cap()`.
 
 The tool description tells the model: no network, dependencies already installed, each call starts a fresh shell in the repository root.
+
+## finish.py
+`make_finish_tool(report)` builds the `finish` tool. The agent calls it once, at the end, with `summary` and `commit_message`. It is how a run hands back structured output: parsing the last chat message would break whenever a model words its ending differently, while a tool call is structured by the model API itself and works with every model that can call tools.
+
+`Report` is a small dataclass the tool fills in: `called`, `summary`, `commit_message`. `run_task` creates it, passes it to `make_finish_tool` (the tool keeps a reference through its closure, like the file tools keep `root`), and reads it after the run.
+
+### Checks
+| Input | Answer to the model |
+|---|---|
+| commit message not one Conventional Commit line | `error: …` with the allowed types; call again |
+| empty summary | `error: summary is empty`; call again |
+| both fine | stores them, `called = True`, `finished: the run ends now …` |
+
+`CONVENTIONAL` accepts `type: text`, `type(scope): text` and `type!: text` (breaking change), with the types `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`, and up to about 100 characters after the colon. Errors go back as text, like every tool, so the model can fix its message instead of the run failing.
+
+The tool doesn't stop the loop by itself: after `finished`, the model normally answers with plain text and LangChain's loop ends. A run that ends without a successful `finish` is `gave_up`.

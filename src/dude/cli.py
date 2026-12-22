@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from typing import Annotated
 
@@ -5,9 +6,10 @@ import typer
 from dotenv import load_dotenv
 
 from dude import __version__
-from dude.agent import Answer, ask, code
+from dude.agent import Answer, ask, run_task
 from dude.model import make_model
-from dude.tools.policy import protected_changes
+from dude.result import DEFAULT_RESULT, Result, Status, write_result
+from dude.task import DEFAULT_MODEL, Task, TaskError, load_task
 from dude.tracing import setup_tracing
 
 app = typer.Typer(help="dude: our coding agent.")
@@ -30,9 +32,7 @@ def main(
 
 
 Workspace = Annotated[Path, typer.Option(exists=True, file_okay=False, help="Repository folder")]
-Model = Annotated[str, typer.Option(envvar="DUDE_MODEL", help="provider:model")]
 DEFAULT_WORKSPACE = Path("workspaces/jotter")
-DEFAULT_MODEL = "anthropic:claude-haiku-5-5"
 
 
 def print_answer(answer: Answer, model: str) -> None:
@@ -43,27 +43,65 @@ def print_answer(answer: Answer, model: str) -> None:
     typer.echo(f"    tokens in {answer.input_tokens}, out {answer.output_tokens}", err=True)
 
 
+def print_result(result: Result, workspace: Path, result_file: Path) -> None:
+    if result.summary:
+        typer.echo(result.summary)
+    if result.commit_message:
+        typer.echo(f"\ncommit: {result.commit_message}")
+    usage = result.usage
+    typer.echo(f"\n--- {usage.model}: {len(result.tool_calls)} tool calls", err=True)
+    for tool_call in result.tool_calls:
+        typer.echo(f"    {tool_call}", err=True)
+    typer.echo(
+        f"    {usage.steps} steps, tokens in {usage.input_tokens}, out {usage.output_tokens}, "
+        f"{usage.seconds}s",
+        err=True,
+    )
+    typer.echo(f"\nstatus: {result.status} (exit {result.exit_code}), see {result_file}", err=True)
+    if result.error:
+        typer.echo(f"error: {result.error}", err=True)
+    for path in result.protected_changes:
+        typer.echo(f"    {path}", err=True)
+    if result.files_changed:
+        typer.echo(f"see the changes: git -C {workspace} diff", err=True)
+
+
 @app.command("ask", help="Ask a read-only agent a question about a repository.")
 def ask_cmd(
-    question: str, workspace: Workspace = DEFAULT_WORKSPACE, model: Model = DEFAULT_MODEL
+    question: str,
+    workspace: Workspace = DEFAULT_WORKSPACE,
+    model: Annotated[str, typer.Option(envvar="DUDE_MODEL", help="provider:model")] = DEFAULT_MODEL,
 ) -> None:
     print_answer(ask(make_model(model), workspace, question), model)
 
 
 @app.command("code", help="Let the agent change code in the repository to complete a task.")
 def code_cmd(
-    task: str, workspace: Workspace = DEFAULT_WORKSPACE, model: Model = DEFAULT_MODEL
+    text: Annotated[str | None, typer.Argument(help="The task as text")] = None,
+    task_file: Annotated[
+        Path | None,
+        typer.Option("--task", exists=True, dir_okay=False, help="Task file (.json, .yml)"),
+    ] = None,
+    workspace: Workspace = DEFAULT_WORKSPACE,
+    model: Annotated[str | None, typer.Option(help="provider:model, overrides the task")] = None,
+    result_file: Annotated[Path, typer.Option("--result", help="Where to write the result")] = (
+        DEFAULT_RESULT
+    ),
 ) -> None:
-    print_answer(code(make_model(model), workspace, task), model)
+    if (text is None) == (task_file is None):
+        raise typer.BadParameter("give the task as text or with --task FILE, not both")
+    task_id = "unknown"
     try:
-        protected = protected_changes(workspace)
-    except RuntimeError as e:
-        typer.echo(f"\nerror: protected paths not checked: {e}", err=True)
-        raise typer.Exit(1) from e
-    if protected:
-        typer.echo("\nerror: the agent changed protected paths:", err=True)
-        for path in protected:
-            typer.echo(f"    {path}", err=True)
-        typer.echo(f"review and undo them: git -C {workspace} status", err=True)
-        raise typer.Exit(1)
-    typer.echo(f"\nsee the changes: git -C {workspace} diff", err=True)
+        if task_file is not None:
+            task = load_task(task_file)
+        else:
+            task = Task.from_text(text or "", os.getenv("DUDE_MODEL") or DEFAULT_MODEL)
+        if model:
+            task = task.with_model(model)
+        task_id = task.task_id
+        result = run_task(make_model(task.model), workspace, task)
+    except (TaskError, ValueError) as e:
+        result = Result(task_id=task_id, status=Status.ERROR, error=str(e))
+    write_result(result, result_file)
+    print_result(result, workspace, result_file)
+    raise typer.Exit(result.exit_code)

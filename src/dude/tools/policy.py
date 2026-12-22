@@ -35,7 +35,3 @@ def changed_paths(workspace: Path) -> list[str]:
         if entry[0] in "RC":
             paths.append(next(entries, ""))
     return [p for p in paths if p]
-
-
-def protected_changes(workspace: Path) -> list[str]:
-    return [path for path in changed_paths(workspace) if is_protected(path)]

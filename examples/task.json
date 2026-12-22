@@ -1,0 +1,12 @@
+{
+  "task_id": "Jotter#example",
+  "title": "Reject tags longer than 30 characters",
+  "body": "Very long tags break the idea page layout. Saving an idea with a tag over 30 characters should be refused with a clear message.",
+  "acceptance_criteria": [
+    "Saving an idea with a tag longer than 30 characters shows an error and does not save",
+    "Tags of 30 characters or fewer still work",
+    "A test covers both cases"
+  ],
+  "model": "anthropic:claude-haiku-5-5",
+  "budget": { "max_steps": 60, "max_tokens": 300000, "max_minutes": 20 }
+}

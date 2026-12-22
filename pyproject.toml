@@ -11,7 +11,9 @@ dependencies = [
     "openinference-instrumentation-langchain>=0.1.91",
     "opentelemetry-exporter-otlp-proto-http>=1.46.1",
     "opentelemetry-sdk>=1.46.1",
+    "pydantic>=2.10",
     "python-dotenv>=1.2.4",
+    "pyyaml>=6",
     "typer>=0.15",
 ]
 
@@ -25,6 +27,7 @@ dev = [
     "pytest-cov>=6",
     "ruff>=0.8",
     "types-protobuf>=7.35.1.20261122",
+    "types-pyyaml>=6.0.12.20261217",
 ]
 
 [build-system]

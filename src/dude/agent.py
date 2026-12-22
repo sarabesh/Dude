@@ -1,4 +1,3 @@
-from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -6,15 +5,20 @@ from typing import Literal
 from langchain.agents import create_agent
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
-from langchain_core.tools import BaseTool
+from langgraph.errors import GraphRecursionError
 
-from dude.sandbox import Runner, open_runner
+from dude.budget import BudgetExceeded, Meter
+from dude.result import Result, Status, Usage
+from dude.sandbox import open_runner
+from dude.task import Task
 from dude.tools.files import make_file_tools
+from dude.tools.finish import Report, make_finish_tool
+from dude.tools.policy import changed_paths, is_protected
 from dude.tools.shell import make_shell_tool
 
 Role = Literal["ask", "coder"]
 ROLES = Path(__file__).parent / "roles"
-MAX_STEPS: dict[Role, int] = {"ask": 25, "coder": 60}
+ASK_STEPS = 25
 
 
 def load_role(name: Role) -> str:
@@ -29,24 +33,17 @@ class Answer:
     output_tokens: int = 0
 
 
-def run_agent(model: BaseChatModel, workspace: Path, prompt: str, role: Role) -> Answer:
-    opener: AbstractContextManager[Runner | None] = (
-        open_runner(workspace) if role == "coder" else nullcontext()
+def ask(model: BaseChatModel, workspace: Path, question: str) -> Answer:
+    agent = create_agent(model, tools=make_file_tools(workspace), system_prompt=load_role("ask"))
+    state = agent.invoke(
+        {"messages": [{"role": "user", "content": question}]},
+        config={
+            "recursion_limit": ASK_STEPS,
+            "run_name": "dude ask",
+            "tags": ["dude", "ask"],
+            "metadata": {"workspace": workspace.resolve().name},
+        },
     )
-    with opener as runner:
-        tools: list[BaseTool] = make_file_tools(workspace, writable=role == "coder")
-        if runner is not None:
-            tools.append(make_shell_tool(runner))
-        agent = create_agent(model, tools=tools, system_prompt=load_role(role))
-        state = agent.invoke(
-            {"messages": [{"role": "user", "content": prompt}]},
-            config={
-                "recursion_limit": MAX_STEPS[role],
-                "run_name": f"dude {role}",
-                "tags": ["dude", role],
-                "metadata": {"workspace": workspace.resolve().name},
-            },
-        )
     answer = Answer(text="")
     for msg in state["messages"]:
         if not isinstance(msg, AIMessage):
@@ -59,9 +56,62 @@ def run_agent(model: BaseChatModel, workspace: Path, prompt: str, role: Role) ->
     return answer
 
 
-def ask(model: BaseChatModel, workspace: Path, question: str) -> Answer:
-    return run_agent(model, workspace, question, role="ask")
+def run_task(model: BaseChatModel, workspace: Path, task: Task) -> Result:
+    result = Result(task_id=task.task_id, status=Status.DONE)
+    try:
+        changed_paths(workspace)
+    except RuntimeError as e:
+        result.status, result.error = Status.ERROR, str(e)
+        return result
 
+    meter = Meter(task.budget)
+    report = Report()
+    try:
+        with open_runner(workspace) as runner:
+            meter.start()
+            tools = [
+                *make_file_tools(workspace, writable=True),
+                make_shell_tool(runner),
+                make_finish_tool(report),
+            ]
+            agent = create_agent(model, tools=tools, system_prompt=load_role("coder"))
+            agent.invoke(
+                {"messages": [{"role": "user", "content": task.prompt()}]},
+                config={
+                    "recursion_limit": task.budget.max_steps,
+                    "run_name": "dude coder",
+                    "tags": ["dude", "coder"],
+                    "metadata": {"workspace": workspace.resolve().name, "task_id": task.task_id},
+                    "callbacks": [meter],
+                },
+            )
+    except BudgetExceeded as e:
+        result.status, result.error = Status.BUDGET_EXCEEDED, str(e)
+    except GraphRecursionError:
+        result.status = Status.BUDGET_EXCEEDED
+        result.error = f"step budget {task.budget.max_steps} reached"
+    except Exception as e:
+        result.status, result.error = Status.ERROR, f"{type(e).__name__}: {e}"
 
-def code(model: BaseChatModel, workspace: Path, task: str) -> Answer:
-    return run_agent(model, workspace, task, role="coder")
+    if result.status is Status.DONE and not report.called:
+        result.status, result.error = Status.GAVE_UP, "the agent stopped without calling finish"
+    result.summary, result.commit_message = report.summary, report.commit_message
+    result.tool_calls = meter.tool_calls
+    result.usage = Usage(
+        model=task.model,
+        steps=meter.steps,
+        input_tokens=meter.input_tokens,
+        output_tokens=meter.output_tokens,
+        seconds=round(meter.seconds, 1),
+    )
+
+    try:
+        result.files_changed = changed_paths(workspace)
+    except RuntimeError as e:
+        result.status, result.error = Status.ERROR, str(e)
+        return result
+    result.protected_changes = [p for p in result.files_changed if is_protected(p)]
+    if result.protected_changes:
+        result.status = Status.BLOCKED
+        result.error = "the agent changed protected paths"
+    return result

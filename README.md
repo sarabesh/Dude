@@ -2,27 +2,32 @@
 
 **D**esperate **U**nemployed **D**eveloper's **E**ngine: an AI coding agent that works inside a DevSecOps pipeline.
 
-Our coding agent, built step by step. Today it does one thing: **answer questions about a
-repository** (`dude ask`), reading files through two jailed tools. Next: edit files and run
-commands (A2), then finish a real ticket (A3-A4). Plan: coding-devops-agent `docs/`.
+Our coding agent, built step by step. `dude ask` answers questions about a repository;
+`dude code` completes one task (as text or a task file): it reads and edits files, runs
+commands in a locked-down Docker sandbox, and reports a `result.json` with a status and exit
+code. Next: gates with retries (A4), then CI (A5). Plan: coding-devops-agent `docs/`.
 
-## The code (9 files + sandbox/Dockerfile)
+## The code
 ```
 src/dude/
-├── cli.py          `dude ask "..."` / `dude code "..."`: load .env, start tracing, run, print
-├── model.py        "provider:model" -> LangChain chat model (Anthropic, Ollama, ...)
-├── tools/files.py  list_dir, read_file, grep (+ write_file, edit_file in coder mode), locked to the workspace
-├── tools/policy.py protected paths the agent may never change (.github, .env, CHANGELOG, ...)
-├── tools/shell.py  bash tool (coder mode): text checks, then hands the command to a runner
-├── sandbox.py      runners: Docker sandbox (default) or host (DUDE_SANDBOX=none)
-├── agent.py        create_agent(model, tools, prompt) = the turn loop; roles ask / coder pick the tools
-├── roles/*.md      system prompts: ask.md (read-only), coder.md (changes code)
-└── tracing.py      OpenTelemetry traces -> out/traces.jsonl and/or Phoenix
+├── cli.py           `dude ask "..."` / `dude code "..." | --task file`: load .env, tracing, run, print
+├── task.py          the task contract: fields, budget ceilings, text cleaning, the fenced prompt
+├── result.py        the result contract: status, exit code, out/result.json
+├── model.py         "provider:model" -> LangChain chat model (Anthropic, Ollama, ...)
+├── agent.py         the turn loop: ask() answers, run_task() turns a Task into a Result
+├── budget.py        Meter: counts steps, tokens, time; stops the run over budget
+├── tools/files.py   list_dir, read_file, grep (+ write_file, edit_file in coder mode), locked to the workspace
+├── tools/policy.py  protected paths (.github, .env, CHANGELOG, ...) and what git says changed
+├── tools/shell.py   bash tool (coder mode): text checks, then hands the command to a runner
+├── tools/finish.py  finish tool: summary + Conventional Commit message end the run
+├── sandbox.py       runners: Docker sandbox (default) or host (DUDE_SANDBOX=none)
+├── roles/*.md       system prompts: ask.md (read-only), coder.md (changes code)
+└── tracing.py       OpenTelemetry traces -> out/traces.jsonl and/or Phoenix
+sandbox/Dockerfile   the sandbox image        examples/task.json   a sample task
 ```
-Flow: `cli` -> `model` (pick LLM) -> `agent` (loop: LLM asks, `tools` run) -> answer printed.
 How each file works, in detail: the `README.md` in its folder (the code itself has no comments):
 [src/dude](src/dude/README.md), [src/dude/tools](src/dude/tools/README.md), [sandbox](sandbox/README.md),
-[tests](tests/README.md), [observability](observability/README.md).
+[examples](examples/README.md), [tests](tests/README.md), [observability](observability/README.md).
 
 ## Develop
 ```bash
@@ -38,9 +43,12 @@ uv run pytest --basetemp=.pytest-tmp && uv run ruff check . && uv run ruff forma
 4. Sandbox for `dude code` (Docker Desktop running; once, and after Dockerfile changes):
    `docker build -t dude-sandbox sandbox`. Its commands then run in a locked-down container
    (only the workspace, no network, no keys). `DUDE_SANDBOX=none` runs them on the host instead.
-5. Code (changes files in the workspace, runs its tests):
+5. Code (changes files in the workspace, runs its tests), from text or a task file:
    `uv run dude code "Reject tags longer than 30 characters, with a test"`
-   then look: `git -C workspaces/jotter diff`. Undo everything:
+   `uv run dude code --task examples/task.json`
+   Read `out/result.json` (status, summary, commit message, files, tokens); the exit code is
+   the status (0 done, 1 error, 2 gave up, 3 over budget, 4 blocked by a protected path).
+   Then look: `git -C workspaces/jotter diff`. Undo everything:
    `git -C workspaces/jotter checkout . ; git -C workspaces/jotter clean -fd`
 
 ### Tracing, local (OpenTelemetry)

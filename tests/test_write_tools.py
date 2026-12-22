@@ -5,7 +5,7 @@ from langchain_core.tools import BaseTool
 
 from dude.sandbox import execute
 from dude.tools.files import make_file_tools
-from dude.tools.policy import is_protected, protected_changes
+from dude.tools.policy import changed_paths, is_protected
 
 
 @pytest.fixture
@@ -81,14 +81,14 @@ def git(repo: Path, *args: str) -> None:
     assert execute(["git", *identity, "-C", str(repo), *args], 30).code == 0
 
 
-def test_protected_changes_sees_new_edited_and_renamed_files(tmp_path: Path) -> None:
+def test_changed_paths_sees_new_edited_and_renamed_files(tmp_path: Path) -> None:
     git(tmp_path, "init", "-q")
     (tmp_path / "app.py").write_text("a\n", encoding="utf-8")
     (tmp_path / "CHANGELOG.md").write_text("v1\n", encoding="utf-8")
     (tmp_path / "old.yml").write_text("x\n", encoding="utf-8")
     git(tmp_path, "add", ".")
     git(tmp_path, "commit", "-q", "-m", "init")
-    assert protected_changes(tmp_path) == []
+    assert changed_paths(tmp_path) == []
 
     (tmp_path / "app.py").write_text("b\n", encoding="utf-8")
     (tmp_path / "CHANGELOG.md").write_text("v2\n", encoding="utf-8")
@@ -96,4 +96,10 @@ def test_protected_changes_sees_new_edited_and_renamed_files(tmp_path: Path) -> 
     git(tmp_path, "mv", "old.yml", ".github/ci.yml")
     (tmp_path / ".env.local").write_text("K=1\n", encoding="utf-8")
 
-    assert sorted(protected_changes(tmp_path)) == [".env.local", ".github/ci.yml", "CHANGELOG.md"]
+    changed = changed_paths(tmp_path)
+    assert sorted(changed) == [".env.local", ".github/ci.yml", "CHANGELOG.md", "app.py", "old.yml"]
+    assert sorted(p for p in changed if is_protected(p)) == [
+        ".env.local",
+        ".github/ci.yml",
+        "CHANGELOG.md",
+    ]
