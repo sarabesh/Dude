@@ -14,6 +14,8 @@ class Status(StrEnum):
     GAVE_UP = "gave_up"
     BUDGET_EXCEEDED = "budget_exceeded"
     BLOCKED = "blocked"
+    GATES_FAILED = "gates_failed"
+    NO_CHANGE = "no_change"
 
 
 EXIT_CODES: dict[Status, int] = {
@@ -22,7 +24,17 @@ EXIT_CODES: dict[Status, int] = {
     Status.GAVE_UP: 2,
     Status.BUDGET_EXCEEDED: 3,
     Status.BLOCKED: 4,
+    Status.GATES_FAILED: 5,
+    Status.NO_CHANGE: 6,
 }
+
+
+class GateResult(BaseModel):
+    name: str
+    command: str
+    passed: bool
+    exit_code: int
+    output: str = ""
 
 
 class Usage(BaseModel):
@@ -42,6 +54,8 @@ class Result(BaseModel):
     files_changed: list[str] = Field(default_factory=list)
     protected_changes: list[str] = Field(default_factory=list)
     tool_calls: list[str] = Field(default_factory=list)
+    attempts: int = 0
+    gates: list[GateResult] = Field(default_factory=list)
     usage: Usage = Field(default_factory=Usage)
     dude_version: str = __version__
 

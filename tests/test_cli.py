@@ -6,11 +6,11 @@ import pytest
 from fakes import ScriptedModel, call, scripted
 from langchain_core.messages import AIMessage
 from pytest import MonkeyPatch
+from repos import make_repo
 from typer.testing import CliRunner
 
 from dude import __version__
 from dude.cli import app
-from dude.sandbox import execute
 
 runner = CliRunner()
 
@@ -48,10 +48,6 @@ def test_dotenv_is_loaded_but_shell_wins(tmp_path: Path, monkeypatch: MonkeyPatc
     assert used == ["ollama:from-dotenv", "ollama:from-shell"]
 
 
-def git_init(path: Path) -> None:
-    assert execute(["git", "init", "-q", str(path)], 30).code == 0
-
-
 def say_hello_model() -> ScriptedModel:
     return scripted(
         call("edit_file", path="app.py", old="'hi'", new="'hello'"),
@@ -62,11 +58,7 @@ def say_hello_model() -> ScriptedModel:
 
 
 def workspace_with_app(tmp_path: Path) -> Path:
-    ws = tmp_path / "ws"
-    ws.mkdir()
-    git_init(ws)
-    (ws / "app.py").write_text("print('hi')\n", encoding="utf-8")
-    return ws
+    return make_repo(tmp_path / "ws", {"app.py": "print('hi')\n"})
 
 
 def read_result(tmp_path: Path) -> dict[str, Any]:

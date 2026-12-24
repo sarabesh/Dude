@@ -42,6 +42,7 @@ class Budget(Strict):
     max_steps: int = Field(default=60, gt=0, le=150)
     max_tokens: int = Field(default=300_000, gt=0, le=1_000_000)
     max_minutes: int = Field(default=20, gt=0, le=60)
+    max_attempts: int = Field(default=3, gt=0, le=5)
 
 
 class Task(Strict):

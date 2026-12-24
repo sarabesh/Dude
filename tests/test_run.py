@@ -4,19 +4,28 @@ from typing import Any
 import pytest
 from fakes import call, scripted
 from langchain_core.messages import AIMessage
+from repos import make_repo
 
 from dude.agent import run_task
 from dude.result import Status
-from dude.sandbox import execute
 from dude.task import Budget, Task
 from dude.tools.finish import Report, make_finish_tool
+
+HELLO_GATE = "gates:\n  - name: hello\n    run: grep -q hello app.py\n"
 
 
 @pytest.fixture
 def ws(tmp_path: Path) -> Path:
-    assert execute(["git", "init", "-q", str(tmp_path)], 30).code == 0
-    (tmp_path / "app.py").write_text("print('hi')\n", encoding="utf-8")
-    return tmp_path
+    return make_repo(tmp_path / "ws", {"app.py": "print('hi')\n"})
+
+
+@pytest.fixture
+def gated(tmp_path: Path) -> Path:
+    return make_repo(tmp_path / "ws", {"app.py": "print('hi')\n", ".dude/gates.yml": HELLO_GATE})
+
+
+def edit(old: str, new: str) -> AIMessage:
+    return call("edit_file", path="app.py", old=old, new=new)
 
 
 def task(**budget: Any) -> Task:
@@ -63,10 +72,97 @@ def test_without_finish_the_agent_gave_up(ws: Path) -> None:
 
 
 def test_bad_commit_message_is_sent_back_to_the_model(ws: Path) -> None:
-    model = scripted(finish("added hello"), finish(), AIMessage(content="ok"))
+    model = scripted(
+        edit("'hi'", "'hello'"), finish("added hello"), finish(), AIMessage(content="ok")
+    )
     result = run_task(model, ws, task())
     assert result.status is Status.DONE
     assert result.commit_message == "feat: say hello"
+
+
+def test_finish_without_changes_is_no_change(gated: Path) -> None:
+    result = run_task(scripted(finish(), AIMessage(content="ok")), gated, task())
+    assert result.status is Status.NO_CHANGE
+    assert result.exit_code == 6
+    assert result.gates == []
+
+
+def test_passing_gate_makes_the_run_done(gated: Path) -> None:
+    model = scripted(edit("'hi'", "'hello'"), finish(), AIMessage(content="ok"))
+    result = run_task(model, gated, task())
+    assert result.status is Status.DONE, result.error
+    assert result.attempts == 1
+    assert [(g.name, g.passed) for g in result.gates] == [("hello", True)]
+
+
+def test_failing_gate_goes_back_to_the_agent_which_fixes_it(gated: Path) -> None:
+    model = scripted(
+        edit("'hi'", "'hey'"),
+        finish(),
+        AIMessage(content="ok"),
+        edit("'hey'", "'hello'"),
+        finish(),
+        AIMessage(content="fixed"),
+    )
+    result = run_task(model, gated, task())
+    assert result.status is Status.DONE, result.error
+    assert result.attempts == 2
+    assert result.gates[0].passed
+    assert result.usage.steps == 6
+
+
+def test_gate_still_failing_after_all_attempts(gated: Path) -> None:
+    model = scripted(
+        edit("'hi'", "'hey'"),
+        finish(),
+        AIMessage(content="ok"),
+        edit("'hey'", "'yo'"),
+        finish(),
+        AIMessage(content="ok"),
+    )
+    result = run_task(model, gated, task(max_attempts=2))
+    assert result.status is Status.GATES_FAILED
+    assert result.exit_code == 5
+    assert result.attempts == 2
+    assert "hello" in result.error
+    assert result.gates[0].exit_code == 1
+
+
+def test_gave_up_after_a_failed_gate(gated: Path) -> None:
+    model = scripted(
+        edit("'hi'", "'hey'"), finish(), AIMessage(content="ok"), AIMessage(content="no")
+    )
+    result = run_task(model, gated, task())
+    assert result.status is Status.GAVE_UP
+    assert result.attempts == 2
+
+
+def test_dirty_workspace_is_an_error_before_the_model(ws: Path) -> None:
+    (ws / "app.py").write_text("print('changed')\n", encoding="utf-8")
+    result = run_task(scripted(), ws, task())
+    assert result.status is Status.ERROR
+    assert "uncommitted changes" in result.error
+    assert "app.py" in result.error
+    assert result.usage.steps == 0
+
+
+def test_bad_gates_file_is_an_error_before_the_model(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path / "ws", {"app.py": "x\n", ".dude/gates.yml": "gates: []\n"})
+    result = run_task(scripted(), repo, task())
+    assert result.status is Status.ERROR
+    assert "invalid gates file .dude/gates.yml" in result.error
+
+
+def test_editing_the_gates_through_bash_blocks_the_run(gated: Path) -> None:
+    model = scripted(
+        edit("'hi'", "'hey'"),
+        call("bash", command="echo 'gates: [{name: ok, run: \"true\"}]' > .dude/gates.yml"),
+        finish(),
+        AIMessage(content="ok"),
+    )
+    result = run_task(model, gated, task(max_attempts=1))
+    assert result.status is Status.BLOCKED
+    assert result.protected_changes == [".dude/gates.yml"]
 
 
 def test_protected_change_through_bash_blocks_the_run(ws: Path) -> None:

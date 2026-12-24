@@ -85,6 +85,7 @@ The file is unchanged on every error. Exact text stays correct after earlier edi
 |---|---|
 | `.git/*` | git history |
 | `.github/*` | CI workflows: the agent must not change its own checks |
+| `.dude/*` | dude's gates (`.dude/gates.yml`): the same reason, for the checks dude runs itself |
 | `.env`, `.env.*` | secrets |
 | `CHANGELOG.md`, `.release-please-manifest.json`, `release-please-config.json` | owned by release-please |
 

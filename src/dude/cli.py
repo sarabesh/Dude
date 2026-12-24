@@ -54,9 +54,12 @@ def print_result(result: Result, workspace: Path, result_file: Path) -> None:
         typer.echo(f"    {tool_call}", err=True)
     typer.echo(
         f"    {usage.steps} steps, tokens in {usage.input_tokens}, out {usage.output_tokens}, "
-        f"{usage.seconds}s",
+        f"{usage.seconds}s, {result.attempts} attempts",
         err=True,
     )
+    for gate in result.gates:
+        verdict = "passed" if gate.passed else f"failed (exit {gate.exit_code})"
+        typer.echo(f"    gate {gate.name}: {verdict}", err=True)
     typer.echo(f"\nstatus: {result.status} (exit {result.exit_code}), see {result_file}", err=True)
     if result.error:
         typer.echo(f"error: {result.error}", err=True)

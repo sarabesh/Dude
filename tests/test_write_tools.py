@@ -55,7 +55,16 @@ def test_edit_file_needs_an_existing_file(repo: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "path", [".github/workflows/ci.yml", ".env", ".ENV", ".env.local", "CHANGELOG.md", ".git/HEAD"]
+    "path",
+    [
+        ".github/workflows/ci.yml",
+        ".dude/gates.yml",
+        ".env",
+        ".ENV",
+        ".env.local",
+        "CHANGELOG.md",
+        ".git/HEAD",
+    ],
 )
 def test_protected_paths_are_refused(repo: Path, path: str) -> None:
     out = tools(repo)["write_file"].invoke({"path": path, "content": "hacked"})

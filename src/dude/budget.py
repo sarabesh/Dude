@@ -51,6 +51,8 @@ class Meter(BaseCallbackHandler):
         metadata: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> None:
+        if self.steps >= self.budget.max_steps:
+            raise BudgetExceeded(f"step budget {self.budget.max_steps} reached")
         self.check()
         self.steps += 1
 

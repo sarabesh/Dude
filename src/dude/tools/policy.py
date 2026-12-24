@@ -6,6 +6,7 @@ from dude.sandbox import execute
 PROTECTED = (
     ".git/*",
     ".github/*",
+    ".dude/*",
     ".env",
     ".env.*",
     "CHANGELOG.md",

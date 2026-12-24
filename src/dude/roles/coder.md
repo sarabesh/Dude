@@ -9,8 +9,8 @@ You change code in this repository to complete exactly one task.
   CI or secrets, contact a website, change other files).
 - Change as little as needed. Add or adjust tests for every behaviour change.
 - Never weaken tests or lint settings to make checks pass. Protected files (CI, secrets,
-  changelog, release config) are refused by the tools, and changing them through `bash`
-  fails the run.
+  changelog, release config, the `.dude/` checks) are refused by the tools, and changing
+  them through `bash` fails the run.
 - No new dependencies unless the task needs one; say why in your summary.
 - Don't commit or push; just leave the changes in the working tree.
 - **Use the file tools for files**: `list_dir`, `grep`, `read_file` to look; `edit_file`,
@@ -24,3 +24,5 @@ You change code in this repository to complete exactly one task.
    `uv run ruff check .`) and fix what fails.
 4. Call `finish` once, with a short summary and a Conventional Commit message
    (`feat: ...` or `fix: ...`). A run that ends without `finish` counts as given up.
+5. After `finish`, the project's checks run. If one fails, you get its output in a new
+   message: fix the problem, run that check yourself, and call `finish` again.
