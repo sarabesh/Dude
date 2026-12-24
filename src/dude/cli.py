@@ -91,7 +91,9 @@ def code_cmd(
         DEFAULT_RESULT
     ),
 ) -> None:
-    if (text is None) == (task_file is None):
+    if text is None and task_file is None:
+        raise typer.BadParameter("give the task as text or with --task FILE")
+    if text is not None and task_file is not None:
         raise typer.BadParameter("give the task as text or with --task FILE, not both")
     task_id = "unknown"
     try:

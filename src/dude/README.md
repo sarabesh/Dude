@@ -79,7 +79,7 @@ The help text for each command is passed as `help=` in `@app.command(...)`.
 - `code --result`: where `result.json` goes, default `out/result.json` (relative to the folder you run dude in, like the traces).
 
 ### `code_cmd`, step by step
-1. **Exactly one task source.** Text and `--task` together, or neither, raises `typer.BadParameter`: Click prints a usage error and exits with code 2, and no result file is written.
+1. **Exactly one task source.** Neither one, or text and `--task` together, raises `typer.BadParameter` with a message for that case ("…, not both" only when both are given): Click prints a usage error and exits with code 2, and no result file is written.
 2. **Build the `Task`**: `load_task(file)` or `Task.from_text(text, model)`; then `with_model` if `--model` was given. A bad file raises `TaskError`, a bad model name `ValueError`.
 3. `run_task(make_model(task.model), workspace, task)` returns a `Result` (see [agent.py](#agentpy)).
 4. A `TaskError`/`ValueError` from steps 2–3 becomes `Result(status=error)`. The model is never built and the sandbox never starts.

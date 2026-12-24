@@ -98,11 +98,14 @@ def test_code_with_task_file_and_model_override(tmp_path: Path, monkeypatch: Mon
     assert read_result(tmp_path)["task_id"] == "Jotter#7"
 
 
-@pytest.mark.parametrize("args", [[], ["text", "--task", "task.json"]])
-def test_code_needs_exactly_one_task(tmp_path: Path, args: list[str]) -> None:
+@pytest.mark.parametrize(
+    ("args", "says_not_both"), [([], False), (["text", "--task", "task.json"], True)]
+)
+def test_code_needs_exactly_one_task(tmp_path: Path, args: list[str], says_not_both: bool) -> None:
     (tmp_path / "task.json").write_text("{}", encoding="utf-8")
     result = runner.invoke(app, ["code", *args, "--workspace", str(tmp_path)])
     assert result.exit_code == 2
+    assert ("not both" in result.output) is says_not_both
     assert not (tmp_path / "out" / "result.json").exists()
 
 

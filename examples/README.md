@@ -14,7 +14,11 @@ From the repo root, with `workspaces/jotter` cloned and the sandbox image built:
    ```powershell
    git -C workspaces/jotter checkout . ; git -C workspaces/jotter clean -fd
    ```
-2. Optional: use Jotter's full checks instead of the default `pytest` + `ruff check`. Copy `gates.yml` to `workspaces/jotter/.dude/gates.yml` and commit it there (a gates file belongs to the target repository, and the tree must be clean).
+2. Optional: use Jotter's full checks instead of the default `pytest` + `ruff check`. Copy `gates.yml` to `workspaces/jotter/.dude/gates.yml` and commit it there (a gates file belongs to the target repository, and the tree must be clean). Put a `run:` command in single quotes when it contains `: `, ` #` or `{`, or YAML misreads it and dude stops with `invalid gates file`:
+   ```yaml
+   - name: fail-once
+     run: 'test -f /tmp/gate-seen || { touch /tmp/gate-seen; echo "demo: fails on the first run"; exit 1; }'
+   ```
 3. Run:
    ```powershell
    uv run dude code --task examples/task.json
