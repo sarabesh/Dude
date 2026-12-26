@@ -282,7 +282,7 @@ FAILED tests/test_tags.py::test_long_tag - ...
 ````
 Only failing gates are listed. The agent continues in the same conversation, so it already knows the code.
 
-Not here yet: a check that starts the app and tests each acceptance criterion against it (later, A4.x), and the CI gates job that runs the gates again on a fresh runner (A5).
+Not here yet: a check that starts the app and tests each acceptance criterion against it (later, A4.x), and retries in CI. In A5 the target repo's own `pr-gates` run every check again on the PR, on a fresh runner, as the independent judge; they don't send failures back to dude.
 
 ## sandbox.py
 Where `bash` commands run. Command-text checks (denylist, file-command refusal) can't secure `bash`: a live run wrote outside the workspace with `pytest --basetemp=C:/jotter-pt-run`. The wall has to be **where** commands run. Only `bash` goes into the sandbox; dude itself (loop, LLM key, file tools, tracing) stays on the host. The image is described in [sandbox/README.md](../../sandbox/README.md).
@@ -361,7 +361,7 @@ If setup fails, the container is removed before the error is raised.
 | no `--env` with secrets | the LLM key and tokens never enter the container |
 
 ### What the sandbox does not fix
-- `/work` is the repo and is mounted read-write, so commands can still change `.github/`, delete tests or write bad code **inside the repo**. The next layers catch that: the protected-paths check at the end of `run_task` (see [agent.py](#agentpy)), the gates, and later the CI gates job and PR review.
+- `/work` is the repo and is mounted read-write, so commands can still change `.github/`, delete tests or write bad code **inside the repo**. The next layers catch that: the protected-paths check at the end of `run_task` (see [agent.py](#agentpy)), the gates, and in CI the target repo's `pr-gates` (including a `protected-paths` job) and PR review.
 - In CI, dude runs from its own image with the runner's Docker socket and starts this same sandbox next to itself (a sibling container, not inside dude's). The sandbox never gets the socket. How and why: "dude as a Docker image" in the [root README](../../README.md#dude-as-a-docker-image-ci).
 
 ## tracing.py
