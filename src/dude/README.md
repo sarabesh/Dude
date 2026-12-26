@@ -305,7 +305,13 @@ your PC
 | `docker` (default) | `DockerSandbox` | normal `dude code` runs |
 | `none` | `LocalRunner`: Git Bash on the host | quick tries without Docker; the tests |
 
-`DUDE_SANDBOX_IMAGE` overrides the image name (default `dude-sandbox`). `dude ask` never starts a sandbox: it has no `bash`.
+`dude ask` never starts a sandbox: it has no `bash`. Three more variables, all set by you or the CI workflow, never by the task or the model:
+
+| Variable | Default | Use |
+|---|---|---|
+| `DUDE_SANDBOX_IMAGE` | `dude-sandbox` | the image name; CI uses `ghcr.io/sarabesh/dude-sandbox:<version>` |
+| `DUDE_SANDBOX_USER` | `1000:1000` | the `uid:gid` commands run as. On a Linux runner, set it to the runner's own (`$(id -u):$(id -g)`), or the sandbox can't write the checkout; on Docker Desktop file owners don't matter. Must be two numbers, so `root` or extra flags are refused |
+| `DUDE_HOST_WORKSPACE` | unset: the workspace path itself | only when **dude itself runs in a container** (CI): the workspace's path **on the host**. The Docker daemon reads mount sources on the host, not in dude's container, so `/workspace` would mount the wrong folder. Must be an absolute Linux path |
 
 ### Pieces
 | Piece | What it does |
@@ -315,13 +321,15 @@ your PC
 | `execute(argv, timeout, …)` | the one place that calls `subprocess.run`: stdin closed, stderr merged into stdout, UTF-8 with replacement, timeout. `# noqa: S603` because running commands is its job |
 | `LocalRunner` | host mode: `find_shell()` (`DUDE_SHELL`, else Git Bash on Windows, else `bash` on PATH) + `clean_env()` (env allowlist `KEEP_ENV`, so keys are not passed) |
 | `docker(*args)` | runs one docker command for setup and raises `RuntimeError` if it fails |
-| `mounts(workspace)` | the `--mount` arguments: workspace read-write at `/work`, its `.git` read-only on top |
+| `sandbox_user()` | `DUDE_SANDBOX_USER` or `1000:1000`; `ValueError` unless it matches `USER_PATTERN` (`\d+:\d+`) |
+| `host_workspace(workspace)` | the mount source: `DUDE_HOST_WORKSPACE` as a `PurePosixPath` (a Linux path, also when the tests run on Windows), else the resolved workspace |
+| `mounts(workspace)` | the `--mount` arguments: workspace read-write at `/work`, its `.git` read-only on top. Whether `.git` exists is checked where dude sees the workspace; the paths given to Docker come from `host_workspace` |
 | `DockerSandbox` | `start` / `install` / `run` / `stop`, below |
 | `open_runner(workspace)` | a context manager (`@contextmanager`): picks the runner from `DUDE_SANDBOX`, and for Docker guarantees `stop()` in `finally`, even when the run fails. Typed `Generator[Runner, None, None]`: typing it `Iterator` makes editors mark `@contextmanager` as deprecated |
 
 ### `DockerSandbox` lifecycle
 1. **Checks:** `docker` on PATH, and the image exists (`docker image inspect`). Otherwise an error says to start Docker or build the image.
-2. **`docker run --detach`** with `HARDENING` and the mounts from `mounts(workspace)`:
+2. **`docker run --detach`** with `--user` from `sandbox_user()`, `HARDENING` and the mounts from `mounts(workspace)`:
    - the workspace, read-write, at `/work`
    - if it exists, the workspace's `.git` again on top, at `/work/.git`, `readonly`. Reading git works inside (`git status`, `git diff`, `git log`); writing `.git` fails (`git add`, `git commit`, and above all `.git/hooks/*` and `.git/config`, which would otherwise run code on the host at your next `git commit`)
 
@@ -341,7 +349,7 @@ If setup fails, the container is removed before the error is raised.
 ### `HARDENING` flags
 | Flag | Blocks |
 |---|---|
-| `--user 1000:1000` | root: commands run as the unprivileged `agent` user |
+| `--user 1000:1000` (not in `HARDENING`: from `sandbox_user()`, so CI can set the runner's uid) | root: commands run as an unprivileged user (`agent` in the image) |
 | `--cap-drop ALL` | every extra kernel privilege |
 | `--security-opt no-new-privileges` | gaining privileges later (setuid programs, sudo) |
 | `--read-only` | changes to the image's system files |
@@ -354,7 +362,7 @@ If setup fails, the container is removed before the error is raised.
 
 ### What the sandbox does not fix
 - `/work` is the repo and is mounted read-write, so commands can still change `.github/`, delete tests or write bad code **inside the repo**. The next layers catch that: the protected-paths check at the end of `run_task` (see [agent.py](#agentpy)), the gates, and later the CI gates job and PR review.
-- Not covered yet: CI. There the plan is the same runner on the GitHub runner VM; see `coding-devops-agent/docs/decisions.md`.
+- In CI, dude runs from its own image with the runner's Docker socket and starts this same sandbox next to itself (a sibling container, not inside dude's). The sandbox never gets the socket. How and why: "dude as a Docker image" in the [root README](../../README.md#dude-as-a-docker-image-ci).
 
 ## tracing.py
 OpenInference's LangChain instrumentation records every model call and tool call as an OpenTelemetry **span** (one timed step, with inputs and outputs). All spans of one run form a **trace**.

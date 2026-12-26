@@ -26,6 +26,7 @@ src/dude/
 ├── roles/*.md       system prompts: ask.md (read-only), coder.md (changes code)
 └── tracing.py       OpenTelemetry traces -> out/traces.jsonl and/or Phoenix
 sandbox/Dockerfile   the sandbox image        examples/   a sample task + Jotter's gates
+Dockerfile           dude's own image (for CI) .github/workflows/   ci.yml, images.yml
 ```
 How each file works, in detail: the `README.md` in its folder (the code itself has no comments):
 [src/dude](src/dude/README.md), [src/dude/tools](src/dude/tools/README.md), [sandbox](sandbox/README.md),
@@ -77,3 +78,71 @@ Every run then shows up in project `dude-dev` as a tree: model calls (full promp
 tool calls, tokens) and tool calls (input, output). Runs are named `dude ask`, tagged
 `dude`/`ask`. **This sends prompts and file contents to LangSmith's cloud.** Tests never trace:
 `tests/conftest.py` clears the tracing variables and ignores your `.env`.
+
+## dude as a Docker image (CI)
+On your PC, run dude with `uv run dude` as above. In CI it runs from its own image,
+`ghcr.io/sarabesh/dude:<version>`, next to the sandbox image `ghcr.io/sarabesh/dude-sandbox:<version>`.
+dude still starts the sandbox for every run, so its container gets the host's Docker socket:
+```
+GitHub runner VM (throwaway)
+ ├── dude container: loop + LLM key + file tools + docker CLI + /var/run/docker.sock
+ │      └── docker run / docker exec  ──► via the socket, to the VM's Docker
+ └── sandbox container (sibling, not inside dude's): bash only, no key, no socket, no network
+```
+The socket is root-level power over the VM. It's acceptable here because the job's own steps
+already have Docker and `sudo` on that VM, only dude's code holds it (the agent's `bash` runs in the
+sandbox, which never gets it), dude builds every `docker` argument itself (never from the task or the
+model), and the VM is deleted after the job. **Don't mount the socket on your PC**, where it
+would be root on your own machine.
+
+How CI runs it (the code job, A5):
+```bash
+docker run --rm \
+  -v /var/run/docker.sock:/var/run/docker.sock --group-add "$(stat -c %g /var/run/docker.sock)" \
+  --user "$(id -u):$(id -g)" -e DUDE_SANDBOX_USER="$(id -u):$(id -g)" \
+  -v "$PWD/jotter:/workspace" -e DUDE_HOST_WORKSPACE="$PWD/jotter" \
+  -e DUDE_SANDBOX_IMAGE=ghcr.io/sarabesh/dude-sandbox:<version> -e ANTHROPIC_API_KEY \
+  ghcr.io/sarabesh/dude:<version> code --task task.json --workspace .
+```
+| Flag | Why |
+|---|---|
+| `-v /var/run/docker.sock:…` | dude can start and use the sandbox |
+| `--group-add <socket's group>` | dude's non-root user may open the socket without being root |
+| `--user` and `DUDE_SANDBOX_USER` = the runner's own uid:gid | on Linux, file owners are real: dude (file tools) and the sandbox (`bash`) must both be able to write the checkout, which belongs to the runner user |
+| `DUDE_HOST_WORKSPACE` | dude sees the workspace as `/workspace`, but the Docker daemon mounts paths **of the host**: this tells dude the host path to give the sandbox (see `mounts()` in [src/dude/README.md](src/dude/README.md#sandboxpy)) |
+| `DUDE_SANDBOX_IMAGE` | the published sandbox image, same version as dude |
+
+Try the image on your PC (Docker Desktop running, from the repo root): `docker build -t dude:test .`
+then `docker run --rm dude:test --version`.
+
+### `Dockerfile`
+| Line | Why |
+|---|---|
+| `FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS build` | a build stage with uv; nothing of it ends up in the final image except the venv |
+| `UV_COMPILE_BYTECODE=1` | compile `.pyc` files at build time, so dude starts faster and never writes them at run time |
+| `uv sync --locked --no-dev --no-install-project`, then `COPY src` + `uv sync --locked --no-dev --no-editable` | dependencies first (exactly `uv.lock`, no test tools), so Docker reuses that layer when only `src/` changes; then dude itself, installed as a normal package, not a link to `src/` |
+| `FROM docker:29-cli AS docker-cli` | a stage only to copy the docker **CLI** from; no Docker daemon goes into the image |
+| `FROM python:3.12-slim-bookworm` | the runtime: same Debian and Python as the build stage, without uv |
+| `apt-get install git` | dude asks git what changed (protected paths, `no_change`) |
+| `git config --system --add safe.directory '*'` | the mounted repo belongs to another user, which git otherwise refuses |
+| `useradd --uid 10001 dude` + `USER dude` | dude never runs as root; CI may also pass `--user` |
+| `COPY --from=… docker`, `COPY --from=build /app/.venv` | only the CLI binary and the venv are taken over |
+| `PATH=/app/.venv/bin:$PATH` | `dude` and `python` come from the venv |
+| `HOME=/tmp`, `PYTHONUNBUFFERED=1`, `GIT_TERMINAL_PROMPT=0` | a home that works for any `--user`; logs appear at once; git never waits for a password |
+| `WORKDIR /workspace`, `ENTRYPOINT ["dude"]`, `CMD ["--help"]` | the checkout is mounted at `/workspace`; `docker run image code …` runs `dude code …`, no arguments shows the help |
+
+### `.dockerignore`
+It ignores everything (`*`) and lets in only `pyproject.toml`, `uv.lock`, `README.md` (the package
+metadata points to it) and `src/`. An allowlist means `.env`, `workspaces/`, `out/` and `.venv`
+can never end up in the image, even when new files appear.
+
+### `.github/workflows/images.yml`
+| Job | When | Does | Permissions |
+|---|---|---|---|
+| `build` | every PR to main, every `v*` tag, by hand | builds `dude` (context `.`) and `dude-sandbox` (context `sandbox`), loads each and runs a smoke test (`--version`; `git` and `uv` in the sandbox) | `contents: read` only |
+| `publish` | only `v*` tags, after `build` | builds again from the build cache, logs in to GHCR with `GITHUB_TOKEN`, pushes `<version>` and `<major>.<minor>` tags (from `docker/metadata-action`) | `packages: write`, only in this job |
+
+`publish` is a separate job because a PR's Dockerfile `RUN` lines are code from the PR: the job
+that builds PRs must not hold a token that can push packages. Release: push a tag, e.g. `git tag v0.1.0`
+then `git push origin v0.1.0`. Both images are public with the repo (check the package's visibility once,
+under the repo's Packages, after the first publish).

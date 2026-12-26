@@ -12,7 +12,7 @@ Once, and after every change to the Dockerfile (Docker Desktop running, from the
 ```powershell
 docker build -t dude-sandbox sandbox
 ```
-`DUDE_SANDBOX_IMAGE` makes dude use another image name.
+`DUDE_SANDBOX_IMAGE` makes dude use another image name. CI doesn't build it on the runner: `.github/workflows/images.yml` publishes it as `ghcr.io/sarabesh/dude-sandbox:<version>` on every `v*` tag (see the [root README](../README.md#githubworkflowsimagesyml)).
 
 ## Dockerfile
 | Line | Why |
@@ -20,7 +20,7 @@ docker build -t dude-sandbox sandbox
 | `FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim` | Debian slim with Python 3.12, uv and bash |
 | `apt-get install git`, then delete the apt lists | the agent runs `git diff` / `git status`; the lists are only needed while installing |
 | `git config --system --add safe.directory /work` | the mounted repo is owned by another user than `agent`, which git otherwise refuses |
-| `useradd --uid 1000 agent` + `USER agent` | commands never run as root; `--user 1000:1000` in `HARDENING` matches it |
+| `useradd --uid 1000 agent` + `USER agent` | commands never run as root; dude's default `--user 1000:1000` matches it. With `DUDE_SANDBOX_USER` (CI) the uid has no name in the image, which is fine: `HOME` is `/tmp` |
 | `HOME=/tmp` | the root filesystem is read-only, `/tmp` is the only writable place besides `/work` |
 | `UV_PROJECT_ENVIRONMENT=/tmp/venv` | the venv lives in the container, so the workspace's own Windows `.venv` is never touched |
 | `UV_CACHE_DIR=/tmp/uv-cache` | uv's download cache, also in the writable scratch space |

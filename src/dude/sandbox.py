@@ -1,11 +1,12 @@
 import os
+import re
 import shutil
 import subprocess
 from abc import ABC, abstractmethod
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 KEEP_ENV = {
     "PATH",
@@ -27,10 +28,10 @@ KEEP_ENV = {
     "TERM",
 }
 DEFAULT_IMAGE = "dude-sandbox"
+DEFAULT_USER = "1000:1000"
 INSTALL_TIMEOUT_S = 600
+USER_PATTERN = re.compile(r"\d+:\d+")
 HARDENING = (
-    "--user",
-    "1000:1000",
     "--cap-drop",
     "ALL",
     "--security-opt",
@@ -115,11 +116,27 @@ def docker(*args: str, timeout: int = 120) -> str:
     return ran.output.strip()
 
 
+def sandbox_user() -> str:
+    user = os.getenv("DUDE_SANDBOX_USER") or DEFAULT_USER
+    if not USER_PATTERN.fullmatch(user):
+        raise ValueError(f"DUDE_SANDBOX_USER must look like 1000:1000, not {user!r}")
+    return user
+
+
+def host_workspace(workspace: Path) -> Path | PurePosixPath:
+    host = os.getenv("DUDE_HOST_WORKSPACE")
+    if not host:
+        return workspace.resolve()
+    if not host.startswith("/"):
+        raise ValueError(f"DUDE_HOST_WORKSPACE must be an absolute Linux path, not {host!r}")
+    return PurePosixPath(host)
+
+
 def mounts(workspace: Path) -> list[str]:
-    root = workspace.resolve()
-    args = ["--mount", f"type=bind,source={root},target=/work"]
-    if (root / ".git").exists():
-        args += ["--mount", f"type=bind,source={root / '.git'},target=/work/.git,readonly"]
+    source = host_workspace(workspace)
+    args = ["--mount", f"type=bind,source={source},target=/work"]
+    if (workspace / ".git").exists():
+        args += ["--mount", f"type=bind,source={source / '.git'},target=/work/.git,readonly"]
     return args
 
 
@@ -144,6 +161,8 @@ class DockerSandbox(Runner):
             "--detach",
             "--label",
             "dude.sandbox=1",
+            "--user",
+            sandbox_user(),
             *HARDENING,
             *mounts(workspace),
             "--workdir",

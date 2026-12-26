@@ -4,7 +4,15 @@ from pathlib import Path
 
 import pytest
 
-from dude.sandbox import DEFAULT_IMAGE, DockerSandbox, LocalRunner, execute, open_runner
+from dude.sandbox import (
+    DEFAULT_IMAGE,
+    DockerSandbox,
+    LocalRunner,
+    execute,
+    mounts,
+    open_runner,
+    sandbox_user,
+)
 
 
 def docker_ready() -> bool:
@@ -28,6 +36,51 @@ def test_unknown_mode_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setenv("DUDE_SANDBOX", "vm")
     with pytest.raises(ValueError, match="DUDE_SANDBOX"), open_runner(tmp_path):
         pass
+
+
+def test_sandbox_user_defaults_and_can_be_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert sandbox_user() == "1000:1000"
+    monkeypatch.setenv("DUDE_SANDBOX_USER", "1001:118")
+    assert sandbox_user() == "1001:118"
+
+
+@pytest.mark.parametrize("user", ["root", "0", "1000:1000 --privileged"])
+def test_sandbox_user_must_be_numeric(monkeypatch: pytest.MonkeyPatch, user: str) -> None:
+    monkeypatch.setenv("DUDE_SANDBOX_USER", user)
+    with pytest.raises(ValueError, match="DUDE_SANDBOX_USER"):
+        sandbox_user()
+
+
+def test_mounts_use_the_workspace_itself_by_default(tmp_path: Path) -> None:
+    (tmp_path / ".git").mkdir()
+    root = tmp_path.resolve()
+    assert mounts(tmp_path) == [
+        "--mount",
+        f"type=bind,source={root},target=/work",
+        "--mount",
+        f"type=bind,source={root / '.git'},target=/work/.git,readonly",
+    ]
+
+
+def test_mounts_use_the_host_path_when_dude_runs_in_a_container(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".git").mkdir()
+    monkeypatch.setenv("DUDE_HOST_WORKSPACE", "/home/runner/work/jotter")
+    assert mounts(tmp_path) == [
+        "--mount",
+        "type=bind,source=/home/runner/work/jotter,target=/work",
+        "--mount",
+        "type=bind,source=/home/runner/work/jotter/.git,target=/work/.git,readonly",
+    ]
+
+
+def test_host_workspace_must_be_an_absolute_linux_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DUDE_HOST_WORKSPACE", "work/jotter")
+    with pytest.raises(ValueError, match="DUDE_HOST_WORKSPACE"):
+        mounts(tmp_path)
 
 
 @pytest.fixture
