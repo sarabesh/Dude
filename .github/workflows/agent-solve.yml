@@ -16,6 +16,8 @@ on:
         required: true
       DOODBOT_PRIVATE_KEY:
         required: true
+      LANGSMITH_API_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -90,8 +92,12 @@ jobs:
       - name: run dude
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}
+          LANGSMITH_PROJECT: dude-ci
         run: |
           mkdir -p job/out
+          if [ -n "$LANGSMITH_API_KEY" ]; then LANGSMITH_TRACING=true; else LANGSMITH_TRACING=false; fi
+          export LANGSMITH_TRACING
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             --group-add "$(stat -c %g /var/run/docker.sock)" \
@@ -103,7 +109,9 @@ jobs:
             -e DUDE_SANDBOX_IMAGE="$SANDBOX_IMAGE" \
             -e DUDE_TRACING=file \
             -e DUDE_TRACE_FILE=/job/out/traces.jsonl \
+            -e OTEL_ATTRIBUTE_COUNT_LIMIT=4096 \
             -e ANTHROPIC_API_KEY \
+            -e LANGSMITH_TRACING -e LANGSMITH_API_KEY -e LANGSMITH_PROJECT \
             "$DUDE_IMAGE" code --task /job/task.json --workspace . --result /job/out/result.json
       - name: make patch.diff
         if: always()

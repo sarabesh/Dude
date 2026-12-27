@@ -166,8 +166,9 @@ Built so far: **prepare** and **code**. publish comes next.
 | `dude-version` | input | `0.1.0` | which `ghcr.io/sarabesh/dude` and `dude-sandbox` image tags the code job pulls |
 | `ANTHROPIC_API_KEY` | secret, required | — | the code job (dude's model calls) |
 | `DOODBOT_APP_ID`, `DOODBOT_PRIVATE_KEY` | secrets, required | — | the publish job: a 1-hour cda-bot token to push the branch and open the PR |
+| `LANGSMITH_API_KEY` | secret, optional | — | when set, the code job also sends the trace to LangSmith (project `dude-ci`); when missing, LangSmith stays off |
 
-The caller passes each secret by name (not `secrets: inherit`), so this recipe sees only these three
+The caller passes each secret by name (not `secrets: inherit`), so this recipe sees only these
 of Jotter's secrets.
 
 ### Job `prepare`
@@ -208,6 +209,8 @@ VM:  jotter/   (checkout, the workspace)        job/   (outside the workspace)
 | `env: ANTHROPIC_API_KEY` on the `run dude` step only | the key exists only in this step and is passed into the dude container with `-e`. The sandbox is started without it |
 | `docker run` flags | the socket, `--group-add`, `--user`, `DUDE_SANDBOX_USER`, `DUDE_HOST_WORKSPACE`: see "dude as a Docker image (CI)" above. On a runner the Docker daemon is the VM itself, so `$PWD/jotter` is the right host path |
 | `-v "$PWD/job:/job"`, `--result /job/out/result.json`, `DUDE_TRACE_FILE=/job/out/traces.jsonl` | every output goes to `job/out/`, so nothing of dude's ends up in the patch |
+| `LANGSMITH_TRACING` (set to `true` only when `LANGSMITH_API_KEY` is not empty), `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT=dude-ci` | LangSmith, live in the cloud at smith.langchain.com, project `dude-ci` (the laptop uses `dude-dev`). Nothing to install: the `langsmith` package comes with langchain-core and reads these variables. **Sends prompts and file contents to LangSmith.** Free plan: 1 seat, 5,000 traces a month (about one per run), kept 14 days |
+| `OTEL_ATTRIBUTE_COUNT_LIMIT=4096` | OpenTelemetry keeps only 128 attributes per span by default; the LangChain instrumentation stores each message as attributes, so long runs lost detail (log: `Attributes dict is full`). See the trace: download the `result` artifact into `out/`, then replay it (Tracing, above) |
 | step exit code | dude exits 0 only for `done` (1–6 for the other statuses), so the step and job go red otherwise. The next steps have `if: always()` and still run |
 | `make patch.diff`: `git add -A` then `git diff --cached --binary` | every change including new files, as one patch. `--binary` keeps binary files whole, so publish can see and refuse them |
 | `summary` | `jq` turns `result.json` into the run's summary page: status, commit message, files, gates, tokens |
