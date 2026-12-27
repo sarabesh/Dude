@@ -157,12 +157,13 @@ comes from this repo; dude itself comes from the image on GHCR.
 Jotter: issue + agent:run ─► agent.yml ─uses─► this file:  prepare ─► code ─► publish ─► PR in Jotter ─► pr-gates
                                                          (A5.2)   (A5.3)   (A5.4)
 ```
-Built so far: **prepare**. code and publish come next.
+Built so far: **prepare** and **code**. publish comes next.
 
 ### Inputs and secrets (`on.workflow_call`)
 | Name | Kind | Default | Use |
 |---|---|---|---|
 | `model` | input | `anthropic:claude-haiku-5-5` | written into `task.json`; a caller can pick another model |
+| `dude-version` | input | `0.1.0` | which `ghcr.io/sarabesh/dude` and `dude-sandbox` image tags the code job pulls |
 | `ANTHROPIC_API_KEY` | secret, required | — | the code job (dude's model calls) |
 | `DOODBOT_APP_ID`, `DOODBOT_PRIVATE_KEY` | secrets, required | — | the publish job: a 1-hour cda-bot token to push the branch and open the PR |
 
@@ -187,9 +188,37 @@ of Jotter's secrets.
 The caller (Jotter's `agent.yml`) sets `concurrency` per issue and label, so one issue never has
 two runs at once, and other labels on the same issue don't queue behind it.
 
+### Job `code`
+Runs dude on a fresh VM against a fresh checkout of the caller's repo, and saves what changed.
+```
+VM:  jotter/   (checkout, the workspace)        job/   (outside the workspace)
+       ▲ mounted at /workspace                     task.json        ◄─ artifact task
+       │                                           out/result.json  ─► artifact result
+  dude container ──socket──► sandbox container     out/patch.diff   ─►
+  (key, no socket for       (no key, no network,   out/traces.jsonl ─►
+   the sandbox)              runs tests and gates)
+```
+| Line | Why |
+|---|---|
+| `needs: prepare` | waits for `task.json`; skipped when prepare was skipped |
+| `permissions: contents: read` | the job token can read the repo, never push |
+| `checkout` `path: jotter`, `persist-credentials: false` | the caller's repo (the run is the caller's). No token is left in `jotter/.git/config`, so nothing dude runs can push with it |
+| `download-artifact` `task` → `job/` | `task.json` lands **outside** the workspace: dude refuses to start on a workspace with uncommitted files |
+| `docker pull` both images | public on GHCR, no login. The tag comes from `dude-version` |
+| `env: ANTHROPIC_API_KEY` on the `run dude` step only | the key exists only in this step and is passed into the dude container with `-e`. The sandbox is started without it |
+| `docker run` flags | the socket, `--group-add`, `--user`, `DUDE_SANDBOX_USER`, `DUDE_HOST_WORKSPACE`: see "dude as a Docker image (CI)" above. On a runner the Docker daemon is the VM itself, so `$PWD/jotter` is the right host path |
+| `-v "$PWD/job:/job"`, `--result /job/out/result.json`, `DUDE_TRACE_FILE=/job/out/traces.jsonl` | every output goes to `job/out/`, so nothing of dude's ends up in the patch |
+| step exit code | dude exits 0 only for `done` (1–6 for the other statuses), so the step and job go red otherwise. The next steps have `if: always()` and still run |
+| `make patch.diff`: `git add -A` then `git diff --cached --binary` | every change including new files, as one patch. `--binary` keeps binary files whole, so publish can see and refuse them |
+| `summary` | `jq` turns `result.json` into the run's summary page: status, commit message, files, gates, tokens |
+| `upload-artifact` `result` | `result.json`, `patch.diff` and `traces.jsonl` for the publish job (and for you to download) |
+
+No `.dude/gates.yml` in the repo → dude runs its default gates (`uv run pytest -q`, `uv run ruff check .`).
+
 ### Try it
 1. Jotter's `agent.yml` must be on Jotter's **default branch**: GitHub only runs `issues` workflows
    from there. While building, it calls this file at `@main`; it moves to a version tag at the end.
 2. Open an issue in Jotter and add the label `agent:run` (as the repo owner).
-3. Jotter → Actions → **agent**: the run has one job, `solve / prepare`. The issue gets
-   `agent:working` and a comment; the run has an artifact `task` with `task.json`.
+3. Jotter → Actions → **agent**: jobs `solve / prepare` then `solve / code`. The issue gets
+   `agent:working` and a comment. The run's summary shows dude's status; the artifacts are `task`
+   (`task.json`) and `result` (`result.json`, `patch.diff`, `traces.jsonl`).

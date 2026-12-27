@@ -6,6 +6,9 @@ on:
       model:
         type: string
         default: anthropic:claude-haiku-5-5
+      dude-version:
+        type: string
+        default: 0.1.0
     secrets:
       ANTHROPIC_API_KEY:
         required: true
@@ -60,3 +63,67 @@ jobs:
           gh label create agent:working --color FBCA04 --description "dude is working on this" --force
           gh issue edit "$NUMBER" --add-label agent:working --remove-label agent:run
           gh issue comment "$NUMBER" --body "dude picked this up: $RUN_URL"
+
+  code:
+    name: code
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      DUDE_IMAGE: ghcr.io/sarabesh/dude:${{ inputs.dude-version }}
+      SANDBOX_IMAGE: ghcr.io/sarabesh/dude-sandbox:${{ inputs.dude-version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: jotter
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: task
+          path: job
+      - name: pull images
+        run: |
+          docker pull --quiet "$DUDE_IMAGE"
+          docker pull --quiet "$SANDBOX_IMAGE"
+      - name: run dude
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          mkdir -p job/out
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            --group-add "$(stat -c %g /var/run/docker.sock)" \
+            --user "$(id -u):$(id -g)" \
+            -e DUDE_SANDBOX_USER="$(id -u):$(id -g)" \
+            -v "$PWD/jotter:/workspace" \
+            -e DUDE_HOST_WORKSPACE="$PWD/jotter" \
+            -v "$PWD/job:/job" \
+            -e DUDE_SANDBOX_IMAGE="$SANDBOX_IMAGE" \
+            -e DUDE_TRACING=file \
+            -e DUDE_TRACE_FILE=/job/out/traces.jsonl \
+            -e ANTHROPIC_API_KEY \
+            "$DUDE_IMAGE" code --task /job/task.json --workspace . --result /job/out/result.json
+      - name: make patch.diff
+        if: always()
+        run: |
+          git -C jotter add -A
+          git -C jotter diff --cached --binary > job/out/patch.diff
+          git -C jotter diff --cached --stat
+      - name: summary
+        if: always()
+        run: |
+          if [ -f job/out/result.json ]; then
+            jq -r '"### dude: \(.status)\n\n\(.summary)\n\n- commit: `\(.commit_message)`\n- files: \(.files_changed | join(", "))\n- attempts: \(.attempts), steps: \(.usage.steps), tokens in/out: \(.usage.input_tokens)/\(.usage.output_tokens)\n- gates: \(.gates | map("\(.name) \(if .passed then "passed" else "failed" end)") | join(", "))\n\(if .error != "" then "- error: \(.error)" else "" end)"' \
+              job/out/result.json >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### dude: no result.json (dude did not start)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: result
+          path: job/out/
+          if-no-files-found: warn
+          retention-days: 14
