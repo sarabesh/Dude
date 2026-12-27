@@ -8,7 +8,7 @@ Conventions for anyone (human or AI) working on dude.
 - **Every folder explains itself in its own `README.md`.** Before changing a file, read the `README.md` in its folder; after changing it, update that README in the same change. A new folder gets a README: a one-line purpose, a `Files` table, then one `##` section per file.
   | Folder | README covers |
   |---|---|
-  | repo root (`README.md`) | trying dude, dude's own image (`Dockerfile`, `.dockerignore`), `.github/workflows/images.yml` |
+  | repo root (`README.md`) | trying dude, dude's own image (`Dockerfile`, `.dockerignore`), `.github/workflows/images.yml`, `.github/workflows/agent-solve.yml` (the issue → PR pipeline) |
   | `src/dude/` | cli, model, agent + roles, task and result contracts, budget meter, gates and retries, sandbox runner, tracing, and the flow of one run |
   | `src/dude/tools/` | file tools, protected paths, the `bash` tool, the `finish` tool |
   | `sandbox/` | the sandbox image (Dockerfile) |

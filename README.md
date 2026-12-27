@@ -26,7 +26,7 @@ src/dude/
 ├── roles/*.md       system prompts: ask.md (read-only), coder.md (changes code)
 └── tracing.py       OpenTelemetry traces -> out/traces.jsonl and/or Phoenix
 sandbox/Dockerfile   the sandbox image        examples/   a sample task + Jotter's gates
-Dockerfile           dude's own image (for CI) .github/workflows/   ci.yml, images.yml
+Dockerfile           dude's own image (for CI) .github/workflows/   ci.yml, images.yml, agent-solve.yml
 ```
 How each file works, in detail: the `README.md` in its folder (the code itself has no comments):
 [src/dude](src/dude/README.md), [src/dude/tools](src/dude/tools/README.md), [sandbox](sandbox/README.md),
@@ -146,3 +146,50 @@ can never end up in the image, even when new files appear.
 that builds PRs must not hold a token that can push packages. Release: push a tag, e.g. `git tag v0.1.0`
 then `git push origin v0.1.0`. Both images are public with the repo (check the package's visibility once,
 under the repo's Packages, after the first publish).
+
+## The pipeline: issue → PR (`.github/workflows/agent-solve.yml`)
+A **reusable workflow** (`on: workflow_call`): a recipe that other repos run with `uses:`. Jotter's
+`.github/workflows/agent.yml` calls it when an issue gets the `agent:run` label. The run then
+**belongs to Jotter**: it shows in Jotter's Actions tab, `actions/checkout` checks out Jotter,
+`github.event` is Jotter's issue, and `github.token` can only touch Jotter. Only the recipe file
+comes from this repo; dude itself comes from the image on GHCR.
+```
+Jotter: issue + agent:run ─► agent.yml ─uses─► this file:  prepare ─► code ─► publish ─► PR in Jotter ─► pr-gates
+                                                         (A5.2)   (A5.3)   (A5.4)
+```
+Built so far: **prepare**. code and publish come next.
+
+### Inputs and secrets (`on.workflow_call`)
+| Name | Kind | Default | Use |
+|---|---|---|---|
+| `model` | input | `anthropic:claude-haiku-5-5` | written into `task.json`; a caller can pick another model |
+| `ANTHROPIC_API_KEY` | secret, required | — | the code job (dude's model calls) |
+| `DOODBOT_APP_ID`, `DOODBOT_PRIVATE_KEY` | secrets, required | — | the publish job: a 1-hour cda-bot token to push the branch and open the PR |
+
+The caller passes each secret by name (not `secrets: inherit`), so this recipe sees only these three
+of Jotter's secrets.
+
+### Job `prepare`
+| Line | Why |
+|---|---|
+| `if: github.event_name == 'issues' && …label.name == 'agent:run' && …sender.login == github.repository_owner` | runs only for the `agent:run` label, and only when the **repo owner** added it, so nobody else can spend the LLM budget or steer the agent. The check is here, not only in the caller, so it holds whatever a caller writes |
+| `permissions: issues: write` | may label and comment on the issue, nothing else; no `contents: write` |
+| `env: GH_TOKEN`, `GH_REPO` | the `gh` CLI (preinstalled on runners) uses the job's own token, against the caller's repo |
+| `build task.json`: `env:` `TITLE`, `BODY` … then `jq -n --arg …` | the issue text goes in through **environment variables**, never pasted into the script with `${{ }}`. Pasted text would become shell code (*script injection*: a title like `"; curl … #`). `jq --arg` writes it as a JSON string, escaped |
+| `task_id` = `<repo>#<number>` (e.g. `Jotter#12`) | the same form as `examples/task.json`; it ends up in `result.json` |
+| no cleaning here | dude cleans and checks the file when the code job loads it (`load_task`: unknown fields refused, HTML comments and hidden characters removed, length caps, the `<issue>` fence); see [src/dude/README.md](src/dude/README.md) |
+| `cat task.json` | the task shows in the log (the issue is public anyway) |
+| `upload-artifact` `task` | each job runs on a new, empty VM; the artifact hands `task.json` to the code job. Kept 14 days |
+| `gh label create agent:working --force` | creates the label if the repo doesn't have it yet (and updates it if it does) |
+| `gh issue edit … --add-label agent:working --remove-label agent:run` | shows the issue is being worked on; removing `agent:run` means adding it again starts a new run |
+| `gh issue comment … $RUN_URL` | a link from the issue to this run's logs |
+
+The caller (Jotter's `agent.yml`) sets `concurrency` per issue and label, so one issue never has
+two runs at once, and other labels on the same issue don't queue behind it.
+
+### Try it
+1. Jotter's `agent.yml` must be on Jotter's **default branch**: GitHub only runs `issues` workflows
+   from there. While building, it calls this file at `@main`; it moves to a version tag at the end.
+2. Open an issue in Jotter and add the label `agent:run` (as the repo owner).
+3. Jotter → Actions → **agent**: the run has one job, `solve / prepare`. The issue gets
+   `agent:working` and a comment; the run has an artifact `task` with `task.json`.

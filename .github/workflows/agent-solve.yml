@@ -1,0 +1,62 @@
+name: agent-solve
+
+on:
+  workflow_call:
+    inputs:
+      model:
+        type: string
+        default: anthropic:claude-haiku-5-5
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: true
+      DOODBOT_APP_ID:
+        required: true
+      DOODBOT_PRIVATE_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: prepare
+    if: >-
+      github.event_name == 'issues' &&
+      github.event.label.name == 'agent:run' &&
+      github.event.sender.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NUMBER: ${{ github.event.issue.number }}
+    steps:
+      - name: build task.json
+        env:
+          TASK_ID: ${{ github.event.repository.name }}#${{ github.event.issue.number }}
+          TITLE: ${{ github.event.issue.title }}
+          BODY: ${{ github.event.issue.body }}
+          MODEL: ${{ inputs.model }}
+        run: |
+          jq -n \
+            --arg task_id "$TASK_ID" \
+            --arg title "$TITLE" \
+            --arg body "$BODY" \
+            --arg model "$MODEL" \
+            '{task_id: $task_id, title: $title, body: $body, model: $model}' > task.json
+          cat task.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: task
+          path: task.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: mark the issue
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create agent:working --color FBCA04 --description "dude is working on this" --force
+          gh issue edit "$NUMBER" --add-label agent:working --remove-label agent:run
+          gh issue comment "$NUMBER" --body "dude picked this up: $RUN_URL"
