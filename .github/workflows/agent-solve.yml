@@ -79,7 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          path: jotter
+          path: repo
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
@@ -103,8 +103,8 @@ jobs:
             --group-add "$(stat -c %g /var/run/docker.sock)" \
             --user "$(id -u):$(id -g)" \
             -e DUDE_SANDBOX_USER="$(id -u):$(id -g)" \
-            -v "$PWD/jotter:/workspace" \
-            -e DUDE_HOST_WORKSPACE="$PWD/jotter" \
+            -v "$PWD/repo:/workspace" \
+            -e DUDE_HOST_WORKSPACE="$PWD/repo" \
             -v "$PWD/job:/job" \
             -e DUDE_SANDBOX_IMAGE="$SANDBOX_IMAGE" \
             -e DUDE_TRACING=file \
@@ -116,9 +116,9 @@ jobs:
       - name: make patch.diff
         if: always()
         run: |
-          git -C jotter add -A
-          git -C jotter diff --cached --binary > job/out/patch.diff
-          git -C jotter diff --cached --stat
+          git -C repo add -A
+          git -C repo diff --cached --binary > job/out/patch.diff
+          git -C repo diff --cached --stat
       - name: summary
         if: always()
         run: |
@@ -135,3 +135,127 @@ jobs:
           path: job/out/
           if-no-files-found: warn
           retention-days: 14
+
+  publish:
+    name: publish
+    needs: [prepare, code]
+    if: always() && needs.prepare.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      NUMBER: ${{ github.event.issue.number }}
+      BRANCH: agent/issue-${{ github.event.issue.number }}
+      BASE: ${{ github.event.repository.default_branch }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      REASON_FILE: ${{ runner.temp }}/reason.txt
+      MAX_PATCH_BYTES: 200000
+      MAX_FILES: 30
+      GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: repo
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        id: result
+        continue-on-error: true
+        with:
+          name: result
+          path: job
+      - name: check the result
+        id: check
+        run: |
+          fail() { echo "$1" > "$REASON_FILE"; echo "::error::$1"; exit 1; }
+          [ -f job/result.json ] || fail "dude did not produce result.json (the code job failed before or while starting dude)"
+          status=$(jq -r .status job/result.json)
+          if [ "$status" != done ]; then
+            fail "dude finished with status \`$status\`: $(jq -r .error job/result.json)"
+          fi
+          [ -s job/patch.diff ] || fail "status is done but patch.diff is empty"
+          size=$(stat -c %s job/patch.diff)
+          [ "$size" -le "$MAX_PATCH_BYTES" ] || fail "patch is $size bytes, the limit is $MAX_PATCH_BYTES"
+          git -C repo apply --index ../job/patch.diff || fail "patch does not apply on $BASE"
+          count=$(git -C repo diff --cached --name-only | wc -l)
+          [ "$count" -le "$MAX_FILES" ] || fail "patch changes $count files, the limit is $MAX_FILES"
+          if git -C repo diff --cached --numstat | grep -q '^-'; then
+            fail "patch contains binary files"
+          fi
+          if git -C repo diff --cached --raw | awk '{print $1, $2}' | grep -Eq '(^|[: ])(120000|160000)( |$)'; then
+            fail "patch contains a symlink or a submodule"
+          fi
+          while IFS= read -r -d '' path; do
+            case "${path,,}" in
+              .git/*|.github/*|.dude/*|.env|.env.*|.gitmodules|changelog.md|.release-please-manifest.json|release-please-config.json)
+                fail "patch touches a protected path: $path" ;;
+            esac
+          done < <(git -C repo diff --cached --name-only -z --no-renames)
+          message=$(jq -r .commit_message job/result.json)
+          pattern='^(feat|fix|docs|style|refactor|perf|test|build|chore|revert)(\([a-z0-9._-]+\))?!?: [^[:cntrl:]]+$'
+          if [ "${#message}" -gt 100 ] || [[ "$message" == *$'\n'* ]] || ! printf '%s' "$message" | grep -Eq "$pattern"; then
+            fail "commit message is not one Conventional Commit line of at most 100 characters"
+          fi
+          git -C repo diff --cached --stat
+      - uses: actions/create-github-app-token@v3
+        id: bot
+        with:
+          app-id: ${{ secrets.DOODBOT_APP_ID }}
+          private-key: ${{ secrets.DOODBOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+      - name: commit
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          SLUG: ${{ steps.bot.outputs.app-slug }}
+        run: |
+          bot_id=$(gh api "/users/${SLUG}%5Bbot%5D" --jq .id)
+          git -C repo config user.name "${SLUG}[bot]"
+          git -C repo config user.email "${bot_id}+${SLUG}[bot]@users.noreply.github.com"
+          message=$(jq -r .commit_message job/result.json)
+          git -C repo commit --quiet --no-verify -m "$message" -m "Refs #$NUMBER"
+          git -C repo log -1 --stat
+      - name: scan for secrets
+        run: |
+          if ! docker run --rm -v "$PWD/repo:/repo" --user "$(id -u):$(id -g)" -e HOME=/tmp \
+              "$GITLEAKS_IMAGE" git /repo --log-opts="-1" --redact --no-banner; then
+            echo "gitleaks found a possible secret in the change" > "$REASON_FILE"
+            exit 1
+          fi
+      - name: push and open the PR
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          SERVER: ${{ github.server_url }}
+        run: |
+          host=${SERVER#https://}
+          git -C repo push --force --quiet "https://x-access-token:${GH_TOKEN}@${host}/${GH_REPO}.git" "HEAD:refs/heads/$BRANCH"
+          jq -r --arg n "$NUMBER" --arg run "$RUN_URL" \
+            '"\(.summary)\n\nCloses #\($n)\n\n- files: \(.files_changed | join(", "))\n- gates: \(.gates | map("\(.name) \(if .passed then "passed" else "failed" end)") | join(", "))\n- attempts: \(.attempts), steps: \(.usage.steps), tokens in/out: \(.usage.input_tokens)/\(.usage.output_tokens)\n- run: \($run)\n\nWritten by dude \(.dude_version) with \(.usage.model). Review it like any other PR."' \
+            job/result.json > body.md
+          title=$(jq -r .commit_message job/result.json)
+          gh label create agent:review --color 0E8A16 --description "dude opened a PR, a human reviews it" --force
+          url=$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url // ""')
+          if [ -n "$url" ]; then
+            gh pr edit "$url" --title "$title" --body-file body.md
+          else
+            url=$(gh pr create --base "$BASE" --head "$BRANCH" --title "$title" --body-file body.md)
+          fi
+          gh pr edit "$url" --add-label agent:review
+          gh issue edit "$NUMBER" --remove-label agent:working
+          gh issue comment "$NUMBER" --body "dude opened $url"
+          echo "### PR: $url" >> "$GITHUB_STEP_SUMMARY"
+      - name: hand over to a human
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          reason="publish failed, see the run log"
+          [ -s "$REASON_FILE" ] && reason=$(cat "$REASON_FILE")
+          gh label create agent:needs-human --color D93F0B --description "dude could not finish, a human takes over" --force
+          gh issue edit "$NUMBER" --add-label agent:needs-human --remove-label agent:working
+          printf 'dude could not open a PR: %s\n\nRun: %s\n' "$reason" "$RUN_URL" > comment.md
+          gh issue comment "$NUMBER" --body-file comment.md
+          echo "### needs a human: $reason" >> "$GITHUB_STEP_SUMMARY"

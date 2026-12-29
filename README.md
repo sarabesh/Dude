@@ -100,7 +100,7 @@ How CI runs it (the code job, A5):
 docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock --group-add "$(stat -c %g /var/run/docker.sock)" \
   --user "$(id -u):$(id -g)" -e DUDE_SANDBOX_USER="$(id -u):$(id -g)" \
-  -v "$PWD/jotter:/workspace" -e DUDE_HOST_WORKSPACE="$PWD/jotter" \
+  -v "$PWD/repo:/workspace" -e DUDE_HOST_WORKSPACE="$PWD/repo" \
   -e DUDE_SANDBOX_IMAGE=ghcr.io/sarabesh/dude-sandbox:<version> -e ANTHROPIC_API_KEY \
   ghcr.io/sarabesh/dude:<version> code --task task.json --workspace .
 ```
@@ -157,7 +157,7 @@ comes from this repo; dude itself comes from the image on GHCR.
 Jotter: issue + agent:run ─► agent.yml ─uses─► this file:  prepare ─► code ─► publish ─► PR in Jotter ─► pr-gates
                                                          (A5.2)   (A5.3)   (A5.4)
 ```
-Built so far: **prepare** and **code**. publish comes next.
+All three jobs are built: **prepare**, **code** and **publish**.
 
 ### Inputs and secrets (`on.workflow_call`)
 | Name | Kind | Default | Use |
@@ -192,7 +192,7 @@ two runs at once, and other labels on the same issue don't queue behind it.
 ### Job `code`
 Runs dude on a fresh VM against a fresh checkout of the caller's repo, and saves what changed.
 ```
-VM:  jotter/   (checkout, the workspace)        job/   (outside the workspace)
+VM:  repo/     (checkout, the workspace)        job/   (outside the workspace)
        ▲ mounted at /workspace                     task.json        ◄─ artifact task
        │                                           out/result.json  ─► artifact result
   dude container ──socket──► sandbox container     out/patch.diff   ─►
@@ -203,11 +203,11 @@ VM:  jotter/   (checkout, the workspace)        job/   (outside the workspace)
 |---|---|
 | `needs: prepare` | waits for `task.json`; skipped when prepare was skipped |
 | `permissions: contents: read` | the job token can read the repo, never push |
-| `checkout` `path: jotter`, `persist-credentials: false` | the caller's repo (the run is the caller's). No token is left in `jotter/.git/config`, so nothing dude runs can push with it |
+| `checkout` `path: repo`, `persist-credentials: false` | the caller's repo (the run is the caller's) goes into the folder `repo/`, next to `job/` and not containing it. No token is left in `repo/.git/config`, so nothing dude runs can push with it |
 | `download-artifact` `task` → `job/` | `task.json` lands **outside** the workspace: dude refuses to start on a workspace with uncommitted files |
 | `docker pull` both images | public on GHCR, no login. The tag comes from `dude-version` |
 | `env: ANTHROPIC_API_KEY` on the `run dude` step only | the key exists only in this step and is passed into the dude container with `-e`. The sandbox is started without it |
-| `docker run` flags | the socket, `--group-add`, `--user`, `DUDE_SANDBOX_USER`, `DUDE_HOST_WORKSPACE`: see "dude as a Docker image (CI)" above. On a runner the Docker daemon is the VM itself, so `$PWD/jotter` is the right host path |
+| `docker run` flags | the socket, `--group-add`, `--user`, `DUDE_SANDBOX_USER`, `DUDE_HOST_WORKSPACE`: see "dude as a Docker image (CI)" above. On a runner the Docker daemon is the VM itself, so `$PWD/repo` is the right host path |
 | `-v "$PWD/job:/job"`, `--result /job/out/result.json`, `DUDE_TRACE_FILE=/job/out/traces.jsonl` | every output goes to `job/out/`, so nothing of dude's ends up in the patch |
 | `LANGSMITH_TRACING` (set to `true` only when `LANGSMITH_API_KEY` is not empty), `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT=dude-ci` | LangSmith, live in the cloud at smith.langchain.com, project `dude-ci` (the laptop uses `dude-dev`). Nothing to install: the `langsmith` package comes with langchain-core and reads these variables. **Sends prompts and file contents to LangSmith.** Free plan: 1 seat, 5,000 traces a month (about one per run), kept 14 days |
 | `OTEL_ATTRIBUTE_COUNT_LIMIT=4096` | OpenTelemetry keeps only 128 attributes per span by default; the LangChain instrumentation stores each message as attributes, so long runs lost detail (log: `Attributes dict is full`). See the trace: download the `result` artifact into `out/`, then replay it (Tracing, above) |
@@ -218,10 +218,51 @@ VM:  jotter/   (checkout, the workspace)        job/   (outside the workspace)
 
 No `.dude/gates.yml` in the repo → dude runs its default gates (`uv run pytest -q`, `uv run ruff check .`).
 
+### Job `publish`
+Turns `patch.diff` into a PR, or hands the issue to a human. It is the **only** job with a token that
+can push, and it never runs the agent: it checks the patch the agent made, then commits it itself.
+```
+result artifact ─► check the result ─✘─────────────────────────────┐
+                      │ ✔ (patch applied to a fresh checkout)       │
+                   cda-bot token (1 hour)                           │
+                      │                                             ▼
+                   commit ─► gitleaks ─✘──────────────────► hand over to a human
+                      │ ✔                                    comment + agent:needs-human
+                   push agent/issue-N ─► PR "Closes #N" + agent:review ─► pr-gates
+```
+| Line | Why |
+|---|---|
+| `needs: [prepare, code]`, `if: always() && needs.prepare.result == 'success'` | runs also when code went red (`gave_up`, `gates_failed` …), so the issue always hears what happened. Skipped when prepare was skipped (not `agent:run`, not the owner) |
+| `permissions: contents: read, issues: write` | the job token can only comment and label; pushing needs the bot token |
+| `env: MAX_PATCH_BYTES` 200000, `MAX_FILES` 30 | limits for one agent PR; a bigger change is a sign something went wrong |
+| `checkout` `path: repo`, `persist-credentials: false` | a **fresh** checkout of the same commit the code job used; nothing from the code job's VM except the artifact |
+| `download-artifact` `result`, `continue-on-error` | when the code job died before uploading, the next step reports that instead of the job just failing |
+| `check the result`: `fail()` | writes the reason to `REASON_FILE` and stops; the last step puts it in the issue comment |
+| status must be `done` | any other status: the comment says which, with dude's `error` |
+| `git apply --index` | the patch must apply cleanly on the fresh checkout and is staged, so the next checks look at real git state, not at the text of the patch |
+| `--numstat` line starting with `-` | git shows binary files as `-  -`; refused (can't be reviewed) |
+| `--raw` modes `120000`, `160000` | a symlink (could point outside the repo, e.g. `/etc/passwd`) or a submodule; refused |
+| protected paths, `${path,,}` + `case` | the same list as dude's `PROTECTED` (`src/dude/tools/policy.py`) plus `.gitmodules`, lower-cased. Checked **again** here because the patch is untrusted output; `--no-renames` so a file moved into `.dude/` shows its new path |
+| commit message | one line, at most 100 characters, Conventional Commit (`feat: …`, `fix(web): …`). It becomes the PR title, which Jotter squash-merges and release-please reads |
+| `create-github-app-token@v3` with `permission-*` | the token is minted only **after** the checks passed, for this repo only, with just contents, pull requests and issues write. Revoked when the job ends. `app-id` is deprecated in v3 in favour of `client-id` (warning only) |
+| `commit`: `<slug>[bot]` name and `<id>+<slug>[bot]@users.noreply.github.com` | the commit shows as cda-bot's on GitHub. Body `Refs #N` |
+| `scan for secrets`: `gitleaks git --log-opts=-1` | scans the new commit **before** the push, so a leaked key never reaches GitHub. `--redact` keeps it out of the log too. Jotter's pr-gates runs gitleaks again on the PR |
+| `push --force` to `agent/issue-N` | a new run for the same issue replaces the branch; an open PR for it is updated (`gh pr edit`) instead of opening a second one |
+| `gh pr create` with the **bot** token | a PR from a GitHub App triggers `pr-gates` (one made with `github.token` would not), and you are not its author, so you can approve it |
+| PR body from `result.json` via `jq` | summary, `Closes #N` (merging closes the issue), files, gates, tokens, run link |
+| issue: `--remove-label agent:working` + comment with the PR link | the issue points to the PR; the PR carries `agent:review` |
+| `hand over to a human`, `if: failure()` | any failed step above: comment with the reason (or "see the run log"), label `agent:needs-human`, remove `agent:working`. Uses `github.token`, so it works even when the bot token failed |
+
+cda-bot must be installed on the repo with **Contents**, **Pull requests** and **Issues**: read and
+write. No **Workflows** permission, so even a patch that slipped past the checks could not change
+`.github/workflows/`.
+
 ### Try it
 1. Jotter's `agent.yml` must be on Jotter's **default branch**: GitHub only runs `issues` workflows
    from there. While building, it calls this file at `@main`; it moves to a version tag at the end.
 2. Open an issue in Jotter and add the label `agent:run` (as the repo owner).
-3. Jotter → Actions → **agent**: jobs `solve / prepare` then `solve / code`. The issue gets
-   `agent:working` and a comment. The run's summary shows dude's status; the artifacts are `task`
-   (`task.json`) and `result` (`result.json`, `patch.diff`, `traces.jsonl`).
+3. Jotter → Actions → **agent**: jobs `solve / prepare`, `solve / code`, `solve / publish`. The
+   issue gets `agent:working` and a comment. The run's summary shows dude's status; the artifacts
+   are `task` (`task.json`) and `result` (`result.json`, `patch.diff`, `traces.jsonl`).
+4. Done: a PR from cda-bot on `agent/issue-N` with `agent:review`, and a comment on the issue
+   linking it. Anything else: a comment with the reason and `agent:needs-human`.
