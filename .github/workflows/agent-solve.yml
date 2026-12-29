@@ -151,7 +151,6 @@ jobs:
       BRANCH: agent/issue-${{ github.event.issue.number }}
       BASE: ${{ github.event.repository.default_branch }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      REASON_FILE: ${{ runner.temp }}/reason.txt
       MAX_PATCH_BYTES: 200000
       MAX_FILES: 30
       GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1
@@ -169,10 +168,10 @@ jobs:
       - name: check the result
         id: check
         run: |
-          fail() { echo "$1" > "$REASON_FILE"; echo "::error::$1"; exit 1; }
+          fail() { echo "$1" > "$RUNNER_TEMP/reason.txt"; echo "::error::$1"; exit 1; }
           [ -f job/result.json ] || fail "dude did not produce result.json (the code job failed before or while starting dude)"
           status=$(jq -r .status job/result.json)
-          if [ "$status" != done ]; then
+          if [ "$status" != "done" ]; then
             fail "dude finished with status \`$status\`: $(jq -r .error job/result.json)"
           fi
           [ -s job/patch.diff ] || fail "status is done but patch.diff is empty"
@@ -222,7 +221,7 @@ jobs:
         run: |
           if ! docker run --rm -v "$PWD/repo:/repo" --user "$(id -u):$(id -g)" -e HOME=/tmp \
               "$GITLEAKS_IMAGE" git /repo --log-opts="-1" --redact --no-banner; then
-            echo "gitleaks found a possible secret in the change" > "$REASON_FILE"
+            echo "gitleaks found a possible secret in the change" > "$RUNNER_TEMP/reason.txt"
             exit 1
           fi
       - name: push and open the PR
@@ -253,7 +252,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           reason="publish failed, see the run log"
-          [ -s "$REASON_FILE" ] && reason=$(cat "$REASON_FILE")
+          [ -s "$RUNNER_TEMP/reason.txt" ] && reason=$(cat "$RUNNER_TEMP/reason.txt")
           gh label create agent:needs-human --color D93F0B --description "dude could not finish, a human takes over" --force
           gh issue edit "$NUMBER" --add-label agent:needs-human --remove-label agent:working
           printf 'dude could not open a PR: %s\n\nRun: %s\n' "$reason" "$RUN_URL" > comment.md

@@ -237,7 +237,7 @@ result artifact ─► check the result ─✘───────────�
 | `env: MAX_PATCH_BYTES` 200000, `MAX_FILES` 30 | limits for one agent PR; a bigger change is a sign something went wrong |
 | `checkout` `path: repo`, `persist-credentials: false` | a **fresh** checkout of the same commit the code job used; nothing from the code job's VM except the artifact |
 | `download-artifact` `result`, `continue-on-error` | when the code job died before uploading, the next step reports that instead of the job just failing |
-| `check the result`: `fail()` | writes the reason to `REASON_FILE` and stops; the last step puts it in the issue comment |
+| `check the result`: `fail()` | writes the reason to `$RUNNER_TEMP/reason.txt` and stops; the last step puts it in the issue comment. A file, because each step is a new shell; `RUNNER_TEMP` is the runner's temp folder, outside `repo/`. (A job-level `env:` can't use `${{ runner.temp }}`: the `runner` context exists only inside steps) |
 | status must be `done` | any other status: the comment says which, with dude's `error` |
 | `git apply --index` | the patch must apply cleanly on the fresh checkout and is staged, so the next checks look at real git state, not at the text of the patch |
 | `--numstat` line starting with `-` | git shows binary files as `-  -`; refused (can't be reviewed) |
