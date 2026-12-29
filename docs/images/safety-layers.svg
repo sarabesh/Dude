@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 740" width="1600" height="740" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#57606a"/>
+    </marker>
+    <style>
+      .t{font-size:22px;font-weight:700;fill:#fff}
+      .q{font-size:16px;font-style:italic;fill:#57606a}
+      .l{font-size:16px;fill:#24292f}
+      .ln{stroke:#57606a;stroke-width:3;fill:none;marker-end:url(#a)}
+    </style>
+  </defs>
+  <rect width="1600" height="740" fill="#ffffff"/>
+  <text x="50" y="62" font-size="34" font-weight="700" fill="#24292f">An agent that reads issue text is reading untrusted input</text>
+  <text x="50" y="96" font-size="19" fill="#57606a">So no single check is trusted on its own: each stage assumes the one before it could fail.</text>
+
+  <g>
+    <rect x="50" y="140" width="232" height="470" rx="14" fill="#fff" stroke="#0969da" stroke-width="2"/>
+    <path d="M50 154a14 14 0 0 1 14-14h204a14 14 0 0 1 14 14v40H50z" fill="#0969da"/>
+    <text x="68" y="177" class="t">Trigger</text>
+    <text x="68" y="226" class="q">Who can start it?</text>
+    <text x="68" y="268" class="l">Only the repo owner's</text>
+    <text x="68" y="292" class="l">agent:run label</text>
+    <text x="68" y="334" class="l">Checked in the reusable</text>
+    <text x="68" y="358" class="l">workflow itself, not only</text>
+    <text x="68" y="382" class="l">in the caller</text>
+    <text x="68" y="424" class="l">One run per issue at a</text>
+    <text x="68" y="448" class="l">time (concurrency)</text>
+  </g>
+  <g>
+    <rect x="304" y="140" width="232" height="470" rx="14" fill="#fff" stroke="#8250df" stroke-width="2"/>
+    <path d="M304 154a14 14 0 0 1 14-14h204a14 14 0 0 1 14 14v40H304z" fill="#8250df"/>
+    <text x="322" y="177" class="t">Input</text>
+    <text x="322" y="226" class="q">Can the issue inject?</text>
+    <text x="322" y="268" class="l">Issue text goes in via</text>
+    <text x="322" y="292" class="l">env vars + jq, never</text>
+    <text x="322" y="316" class="l">into a script</text>
+    <text x="322" y="358" class="l">Schema with no unknown</text>
+    <text x="322" y="382" class="l">fields, length caps</text>
+    <text x="322" y="424" class="l">Hidden characters and</text>
+    <text x="322" y="448" class="l">HTML comments removed</text>
+    <text x="322" y="490" class="l">Fenced in the prompt</text>
+    <text x="322" y="514" class="l">as data, not orders</text>
+  </g>
+  <g>
+    <rect x="558" y="140" width="232" height="470" rx="14" fill="#fff" stroke="#cf222e" stroke-width="2"/>
+    <path d="M558 154a14 14 0 0 1 14-14h204a14 14 0 0 1 14 14v40H558z" fill="#cf222e"/>
+    <text x="576" y="177" class="t">Agent</text>
+    <text x="576" y="226" class="q">What can it touch?</text>
+    <text x="576" y="268" class="l">No GitHub token: the</text>
+    <text x="576" y="292" class="l">job can only read</text>
+    <text x="576" y="334" class="l">Sandbox: no network</text>
+    <text x="576" y="358" class="l">after install, no keys,</text>
+    <text x="576" y="382" class="l">non-root, no capabilities,</text>
+    <text x="576" y="406" class="l">read-only .git</text>
+    <text x="576" y="448" class="l">File tools locked to the</text>
+    <text x="576" y="472" class="l">repo; protected paths</text>
+    <text x="576" y="496" class="l">refused</text>
+    <text x="576" y="538" class="l">Budget: steps, tokens,</text>
+    <text x="576" y="562" class="l">time</text>
+  </g>
+  <g>
+    <rect x="812" y="140" width="232" height="470" rx="14" fill="#fff" stroke="#bf8700" stroke-width="2"/>
+    <path d="M812 154a14 14 0 0 1 14-14h204a14 14 0 0 1 14 14v40H812z" fill="#bf8700"/>
+    <text x="830" y="177" class="t">Output</text>
+    <text x="830" y="226" class="q">Is the patch safe?</text>
+    <text x="830" y="268" class="l">Protected paths checked</text>
+    <text x="830" y="292" class="l">again on the real diff</text>
+    <text x="830" y="334" class="l">Limits: size, file count;</text>
+    <text x="830" y="358" class="l">no binaries, symlinks</text>
+    <text x="830" y="382" class="l">or submodules</text>
+    <text x="830" y="424" class="l">gitleaks before the push,</text>
+    <text x="830" y="448" class="l">so a secret never</text>
+    <text x="830" y="472" class="l">reaches GitHub</text>
+    <text x="830" y="514" class="l">Bot token minted only</text>
+    <text x="830" y="538" class="l">after the checks pass</text>
+  </g>
+  <g>
+    <rect x="1066" y="140" width="232" height="470" rx="14" fill="#fff" stroke="#1a7f37" stroke-width="2"/>
+    <path d="M1066 154a14 14 0 0 1 14-14h204a14 14 0 0 1 14 14v40h-232z" fill="#1a7f37"/>
+    <text x="1084" y="177" class="t">Merge</text>
+    <text x="1084" y="226" class="q">Who says yes?</text>
+    <text x="1084" y="268" class="l">PR by a GitHub App</text>
+    <text x="1084" y="292" class="l">with no Workflows</text>
+    <text x="1084" y="316" class="l">permission</text>
+    <text x="1084" y="358" class="l">Full pr-gates: tests,</text>
+    <text x="1084" y="382" class="l">types, lint, SAST, deps,</text>
+    <text x="1084" y="406" class="l">secrets, image scan</text>
+    <text x="1084" y="448" class="l">A human approves;</text>
+    <text x="1084" y="472" class="l">the ruleset enforces it</text>
+  </g>
+  <g>
+    <rect x="1320" y="140" width="232" height="470" rx="14" fill="#fff" stroke="#24292f" stroke-width="2"/>
+    <path d="M1320 154a14 14 0 0 1 14-14h204a14 14 0 0 1 14 14v40h-232z" fill="#24292f"/>
+    <text x="1338" y="177" class="t">Deploy</text>
+    <text x="1338" y="226" class="q">What may run?</text>
+    <text x="1338" y="268" class="l">Image scanned (Trivy),</text>
+    <text x="1338" y="292" class="l">signed with cosign,</text>
+    <text x="1338" y="316" class="l">signed SBOM</text>
+    <text x="1338" y="358" class="l">Kyverno admits only</text>
+    <text x="1338" y="382" class="l">images signed by the</text>
+    <text x="1338" y="406" class="l">release workflow</text>
+    <text x="1338" y="448" class="l">GitOps: staging auto,</text>
+    <text x="1338" y="472" class="l">prod by a human PR</text>
+  </g>
+  <path class="ln" d="M120 668H1440"/>
+  <text x="50" y="674" font-size="17" font-weight="700" fill="#57606a">issue</text>
+  <text x="1552" y="674" font-size="17" font-weight="700" fill="#57606a" text-anchor="end">running app</text>
+</svg>

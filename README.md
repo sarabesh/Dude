@@ -2,11 +2,58 @@
 
 **D**esperate **U**nemployed **D**eveloper's **E**ngine: an AI coding agent that works inside a DevSecOps pipeline.
 
-Our coding agent, built step by step. `dude ask` answers questions about a repository;
-`dude code` completes one task (as text or a task file): it reads and edits files, runs
-commands in a locked-down Docker sandbox, then runs the project's checks (gates) and sends
-failures back to the agent to fix (up to 3 attempts). It reports a `result.json` with a
-status and exit code. Next: CI (A5). Plan: coding-devops-agent `docs/`.
+dude is the coding agent: my own agent loop (Python + LangChain), built step by step to learn how
+coding agents work and how to run one safely in CI. Give it a task, and it reads the code, makes the
+change, runs the project's tests in a Docker sandbox, and fixes what fails. This repo also holds the
+pipeline that runs dude on GitHub issues.
+
+## How dude works
+![Inside dude: the agent loop](docs/images/agent-loop.svg)
+
+The model only acts through tools, and the code, not the model, decides when the work is done:
+`finish` is only accepted after the project's own gates pass.
+
+## What works today
+| Piece | Status |
+|---|---|
+| `dude ask "…"` | answers questions about a repository (read-only tools) |
+| `dude code "…"` / `--task task.json` | reads and edits files, runs commands in a Docker sandbox, runs the project's tests and linters (gates), retries with the failures (up to 3 attempts), writes `result.json` with a status and exit code |
+| Images | `ghcr.io/sarabesh/dude` and `ghcr.io/sarabesh/dude-sandbox`, built and smoke-tested by `images.yml` |
+| Issue → PR | `.github/workflows/agent-solve.yml`, a reusable workflow: jobs **prepare → code → publish**. Used by [Jotter](https://github.com/sarabesh/Jotter) |
+| Target app | [Jotter](https://github.com/sarabesh/Jotter), a small FastAPI ideas app with PR gates, release-please, a signed image on GHCR and GitOps deploys through [Jotter-deploy](https://github.com/sarabesh/Jotter-deploy): staging automatically, prod through a reviewed promote PR (Argo CD + Kyverno on a local kind cluster) |
+| Observability | OpenTelemetry traces of every model and tool call: a file, local Phoenix, or LangSmith |
+
+## Safety
+An agent that reads issue text is reading **untrusted input**. No single check is trusted alone:
+
+![Safety layers from issue to running app](docs/images/safety-layers.svg)
+
+## The whole flow: issue to production
+Open a GitHub issue in Jotter and add the label `agent:run`. A GitHub Actions pipeline gives the
+issue to dude, dude writes and tests the change, and the pipeline checks it and opens a pull
+request. That PR then goes through the same path as any human's: security gates, a human review, a
+signed release, staging, and a reviewed promotion to prod.
+
+![From a GitHub issue to production](docs/images/pipeline.svg)
+
+## Tools used
+| Area | Tools |
+|---|---|
+| Agent | Python 3.12, uv, LangChain (`create_agent`), Claude (Anthropic) or Ollama, pydantic, Typer |
+| Sandbox | Docker: a separate image, no network after install, no keys, non-root, read-only root |
+| CI/CD | GitHub Actions (reusable workflow), a GitHub App (cda-bot), release-please |
+| Security | gitleaks, semgrep, pip-audit, Trivy + SBOM, cosign keyless signing, Kyverno, a branch ruleset |
+| Deploy | GHCR, Kustomize, Argo CD, kind |
+| Observability | OpenTelemetry, Arize Phoenix, LangSmith (optional) |
+
+## To do
+| Next | What |
+|---|---|
+| Finish the pipeline | a `protected-paths` job in Jotter's `pr-gates` as a required check; release-please PRs through the bot token |
+| Multiple engines | the same pipeline with other coding engines: Claude Code (headless), and more, side by side with dude's own loop |
+| Multiple models | compare models and providers on the same issues: success rate, attempts, tokens, time |
+| Different environments | other test environments and repos: other languages and build tools, other runners (self-hosted, Kubernetes) |
+| Smarter loops | more complex decision loops at different levels: planning before coding, a reviewer step, splitting a big issue into smaller tasks, choosing when to ask a human |
 
 ## The code
 ```
@@ -14,7 +61,7 @@ src/dude/
 ├── cli.py           `dude ask "..."` / `dude code "..." | --task file`: load .env, tracing, run, print
 ├── task.py          the task contract: fields, budget ceilings, text cleaning, the fenced prompt
 ├── result.py        the result contract: status, exit code, out/result.json
-├── model.py         "provider:model" -> LangChain chat model (Anthropic, Ollama, ...)
+├── model.py         "provider:model" -> LangChain chat model (Anthropic and Ollama installed)
 ├── agent.py         the turn loop: ask() answers, run_task() turns a Task into a Result
 ├── budget.py        Meter: counts steps, tokens, time; stops the run over budget
 ├── gates.py         checks after finish (.dude/gates.yml or pytest + ruff), the retry message
@@ -58,7 +105,7 @@ uv run pytest --basetemp=.pytest-tmp && uv run ruff check . && uv run ruff forma
 
 ### Tracing, local (OpenTelemetry)
 `DUDE_TRACING=file` (in `.env`) writes every model call and tool call as **standard OTLP JSON**
-to `out/traces.jsonl`, one span per line, one trace per run (root span `dude ask`). The file
+to `out/traces.jsonl`, one span per line, one trace per run (root span `dude ask` or `dude coder`). The file
 stays on your PC and any OpenTelemetry tool can read it.
 
 To **see it as a graph**, run Phoenix (local web UI) with its data in a folder of yours:
@@ -75,8 +122,8 @@ For a local, single-user viewer we switch it off; the port is only on your PC.)
 ### Tracing with LangSmith (cloud, optional)
 Set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` in `.env` (key from smith.langchain.com).
 Every run then shows up in project `dude-dev` as a tree: model calls (full prompt, answer,
-tool calls, tokens) and tool calls (input, output). Runs are named `dude ask`, tagged
-`dude`/`ask`. **This sends prompts and file contents to LangSmith's cloud.** Tests never trace:
+tool calls, tokens) and tool calls (input, output). Runs are named `dude ask` or `dude coder`,
+tagged `dude` plus `ask` or `coder`. In CI the project is `dude-ci`. **This sends prompts and file contents to LangSmith's cloud.** Tests never trace:
 `tests/conftest.py` clears the tracing variables and ignores your `.env`.
 
 ## dude as a Docker image (CI)
@@ -95,14 +142,14 @@ sandbox, which never gets it), dude builds every `docker` argument itself (never
 model), and the VM is deleted after the job. **Don't mount the socket on your PC**, where it
 would be root on your own machine.
 
-How CI runs it (the code job, A5):
+How CI runs it (shortened; the full command is in the code job below):
 ```bash
 docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock --group-add "$(stat -c %g /var/run/docker.sock)" \
   --user "$(id -u):$(id -g)" -e DUDE_SANDBOX_USER="$(id -u):$(id -g)" \
-  -v "$PWD/repo:/workspace" -e DUDE_HOST_WORKSPACE="$PWD/repo" \
+  -v "$PWD/repo:/workspace" -e DUDE_HOST_WORKSPACE="$PWD/repo" -v "$PWD/job:/job" \
   -e DUDE_SANDBOX_IMAGE=ghcr.io/sarabesh/dude-sandbox:<version> -e ANTHROPIC_API_KEY \
-  ghcr.io/sarabesh/dude:<version> code --task task.json --workspace .
+  ghcr.io/sarabesh/dude:<version> code --task /job/task.json --workspace . --result /job/out/result.json
 ```
 | Flag | Why |
 |---|---|
@@ -155,7 +202,6 @@ A **reusable workflow** (`on: workflow_call`): a recipe that other repos run wit
 comes from this repo; dude itself comes from the image on GHCR.
 ```
 Jotter: issue + agent:run ─► agent.yml ─uses─► this file:  prepare ─► code ─► publish ─► PR in Jotter ─► pr-gates
-                                                         (A5.2)   (A5.3)   (A5.4)
 ```
 All three jobs are built: **prepare**, **code** and **publish**.
 
@@ -259,7 +305,8 @@ write. No **Workflows** permission, so even a patch that slipped past the checks
 
 ### Try it
 1. Jotter's `agent.yml` must be on Jotter's **default branch**: GitHub only runs `issues` workflows
-   from there. While building, it calls this file at `@main`; it moves to a version tag at the end.
+   from there. It calls this file at `@main`, so every caller gets updates at once; the images
+   stay pinned by the `dude-version` input.
 2. Open an issue in Jotter and add the label `agent:run` (as the repo owner).
 3. Jotter → Actions → **agent**: jobs `solve / prepare`, `solve / code`, `solve / publish`. The
    issue gets `agent:working` and a comment. The run's summary shows dude's status; the artifacts

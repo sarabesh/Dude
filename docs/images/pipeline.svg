@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2285 1268" width="2285" height="1268" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#57606a"/></marker></defs>
+<rect width="2285" height="1268" fill="#fff"/>
+<text x="40" y="64" font-size="36" font-weight="700" fill="#24292f">From a GitHub issue to production: an AI coding agent inside a DevSecOps pipeline</text>
+<text x="40" y="102" font-size="20" fill="#57606a">dude is the coding agent (step 3). Everything around it is GitHub Actions, GitOps and policy, with 4 points where a human decides.</text>
+<rect x="30" y="150" width="2225" height="190" rx="16" fill="#f6f8fa"/>
+<text x="52" y="227.0" font-size="14" font-weight="700" fill="#57606a" letter-spacing="1">GITHUB</text>
+<text x="52" y="251.0" font-size="19" font-weight="700" fill="#24292f">Jotter repo</text>
+<text x="52" y="275.0" font-size="15" fill="#57606a">issues and PRs</text>
+<rect x="30" y="352" width="2225" height="190" rx="16" fill="#f6f0ff"/>
+<text x="52" y="429.0" font-size="14" font-weight="700" fill="#6f42c1" letter-spacing="1">GITHUB ACTIONS</text>
+<text x="52" y="453.0" font-size="19" font-weight="700" fill="#24292f">agent-solve.yml</text>
+<text x="52" y="477.0" font-size="15" fill="#57606a">in the Dude repo</text>
+<rect x="30" y="554" width="2225" height="190" rx="16" fill="#eefbf1"/>
+<text x="52" y="631.0" font-size="14" font-weight="700" fill="#1a7f37" letter-spacing="1">GITHUB ACTIONS</text>
+<text x="52" y="655.0" font-size="19" font-weight="700" fill="#24292f">Jotter workflows</text>
+<text x="52" y="679.0" font-size="15" fill="#57606a">pr-gates, release</text>
+<rect x="30" y="756" width="2225" height="190" rx="16" fill="#fff8f0"/>
+<text x="52" y="833.0" font-size="14" font-weight="700" fill="#bc4c00" letter-spacing="1">GITHUB</text>
+<text x="52" y="857.0" font-size="19" font-weight="700" fill="#24292f">Jotter-deploy</text>
+<text x="52" y="881.0" font-size="15" fill="#57606a">GitOps repo</text>
+<rect x="30" y="958" width="2225" height="190" rx="16" fill="#ddf4ff"/>
+<text x="52" y="1035.0" font-size="14" font-weight="700" fill="#0969da" letter-spacing="1">KUBERNETES</text>
+<text x="52" y="1059.0" font-size="19" font-weight="700" fill="#24292f">local kind cluster</text>
+<text x="52" y="1083.0" font-size="15" fill="#57606a">Argo CD + Kyverno</text>
+<path d="M387.0 245.0H486.0V368.0" stroke="#57606a" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M573.0 447.0H583.0" stroke="#57606a" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M759.0 447.0H769.0" stroke="#57606a" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M945.0 447.0H999.0V324.0" stroke="#57606a" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M1089.0 322.0V570.0" stroke="#57606a" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M1131.0 649.0H1230.0V324.0" stroke="#57606a" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M1317.0 245.0H1327.0" stroke="#57606a" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M1503.0 245.0H1602.0V570.0" stroke="#57606a" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M1689.0 649.0H1699.0" stroke="#57606a" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M1788.0 726.0V772.0" stroke="#57606a" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M1788.0 928.0V974.0" stroke="#57606a" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M1875.0 851.0H1885.0" stroke="#57606a" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M2061.0 851.0H2071.0" stroke="#57606a" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M2160.0 928.0V974.0" stroke="#57606a" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<rect x="215.0" y="170.0" width="170" height="150" rx="12" fill="#fff" stroke="#57606a" stroke-width="2"/>
+<path d="M215.0 182.0a12 12 0 0 1 12-12h146a12 12 0 0 1 12 12v24h-170z" fill="#57606a"/>
+<text x="227.0" y="195.0" font-size="15" font-weight="700" fill="#fff">1 · Issue</text>
+<text x="227.0" y="230.0" font-size="14" fill="#24292f">you add the label</text>
+<text x="227.0" y="251.0" font-size="14" fill="#24292f">agent:run</text>
+<rect x="287.0" y="290.0" width="90.0" height="22" rx="11" fill="#fb8f44"/>
+<text x="332.0" y="306.0" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">owner only</text>
+<rect x="401.0" y="372.0" width="170" height="150" rx="12" fill="#fff" stroke="#6f42c1" stroke-width="2"/>
+<path d="M401.0 384.0a12 12 0 0 1 12-12h146a12 12 0 0 1 12 12v24h-170z" fill="#6f42c1"/>
+<text x="413.0" y="397.0" font-size="15" font-weight="700" fill="#fff">2 · prepare</text>
+<text x="413.0" y="432.0" font-size="14" fill="#24292f">issue → task.json</text>
+<text x="413.0" y="453.0" font-size="14" fill="#24292f">via env vars + jq,</text>
+<text x="413.0" y="474.0" font-size="14" fill="#24292f">no script injection</text>
+<rect x="587.0" y="372.0" width="170" height="150" rx="12" fill="#fff" stroke="#4b2a91" stroke-width="4"/>
+<path d="M587.0 384.0a12 12 0 0 1 12-12h146a12 12 0 0 1 12 12v24h-170z" fill="#4b2a91"/>
+<text x="599.0" y="397.0" font-size="15" font-weight="700" fill="#fff">3 · code: dude</text>
+<text x="599.0" y="432.0" font-size="14" fill="#24292f">the coding agent:</text>
+<text x="599.0" y="453.0" font-size="14" fill="#24292f">LangChain + Claude</text>
+<text x="599.0" y="474.0" font-size="14" fill="#24292f">edits, runs tests in</text>
+<text x="599.0" y="495.0" font-size="14" fill="#24292f">a sandbox, retries</text>
+<rect x="773.0" y="372.0" width="170" height="150" rx="12" fill="#fff" stroke="#6f42c1" stroke-width="2"/>
+<path d="M773.0 384.0a12 12 0 0 1 12-12h146a12 12 0 0 1 12 12v24h-170z" fill="#6f42c1"/>
+<text x="785.0" y="397.0" font-size="15" font-weight="700" fill="#fff">4 · publish</text>
+<text x="785.0" y="432.0" font-size="14" fill="#24292f">checks the patch:</text>
+<text x="785.0" y="453.0" font-size="14" fill="#24292f">size, binaries,</text>
+<text x="785.0" y="474.0" font-size="14" fill="#24292f">protected paths,</text>
+<text x="785.0" y="495.0" font-size="14" fill="#24292f">gitleaks</text>
+<rect x="959.0" y="170.0" width="170" height="150" rx="12" fill="#fff" stroke="#57606a" stroke-width="2"/>
+<path d="M959.0 182.0a12 12 0 0 1 12-12h146a12 12 0 0 1 12 12v24h-170z" fill="#57606a"/>
+<text x="971.0" y="195.0" font-size="15" font-weight="700" fill="#fff">5 · Agent PR</text>
+<text x="971.0" y="230.0" font-size="14" fill="#24292f">opened by cda-bot</text>
+<text x="971.0" y="251.0" font-size="14" fill="#24292f">(a GitHub App)</text>
+<text x="971.0" y="272.0" font-size="14" fill="#24292f">agent/issue-N</text>
+<rect x="959.0" y="574.0" width="170" height="150" rx="12" fill="#fff" stroke="#1a7f37" stroke-width="2"/>
+<path d="M959.0 586.0a12 12 0 0 1 12-12h146a12 12 0 0 1 12 12v24h-170z" fill="#1a7f37"/>
+<text x="971.0" y="599.0" font-size="15" font-weight="700" fill="#fff">6 · pr-gates</text>
+<text x="971.0" y="634.0" font-size="14" fill="#24292f">ruff · mypy · pytest</text>
+<text x="971.0" y="655.0" font-size="14" fill="#24292f">gitleaks · semgrep</text>
+<text x="971.0" y="676.0" font-size="14" fill="#24292f">pip-audit · Trivy</text>
+<rect x="1145.0" y="170.0" width="170" height="150" rx="12" fill="#fff" stroke="#57606a" stroke-width="2"/>
+<path d="M1145.0 182.0a12 12 0 0 1 12-12h146a12 12 0 0 1 12 12v24h-170z" fill="#57606a"/>
+<text x="1157.0" y="195.0" font-size="15" font-weight="700" fill="#fff">7 · Review</text>
+<text x="1157.0" y="230.0" font-size="14" fill="#24292f">checks green +</text>
+<text x="1157.0" y="251.0" font-size="14" fill="#24292f">code-owner approval</text>
+<text x="1157.0" y="272.0" font-size="14" fill="#24292f">→ squash merge</text>
+<rect x="1239.8" y="290.0" width="67.19999999999999" height="22" rx="11" fill="#fb8f44"/>
+<text x="1273.4" y="306.0" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">approve</text>
+<rect x="1331.0" y="170.0" width="170" height="150" rx="12" fill="#fff" stroke="#57606a" stroke-width="2"/>
+<path d="M1331.0 182.0a12 12 0 0 1 12-12h146a12 12 0 0 1 12 12v24h-170z" fill="#57606a"/>
+<text x="1343.0" y="195.0" font-size="15" font-weight="700" fill="#fff">8 · Release PR</text>
+<text x="1343.0" y="230.0" font-size="14" fill="#24292f">release-please:</text>
+<text x="1343.0" y="251.0" font-size="14" fill="#24292f">version, changelog</text>
+<rect x="1441.0" y="290.0" width="52.0" height="22" rx="11" fill="#fb8f44"/>
+<text x="1467.0" y="306.0" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">merge</text>
+<rect x="1517.0" y="574.0" width="170" height="150" rx="12" fill="#fff" stroke="#1a7f37" stroke-width="2"/>
+<path d="M1517.0 586.0a12 12 0 0 1 12-12h146a12 12 0 0 1 12 12v24h-170z" fill="#1a7f37"/>
+<text x="1529.0" y="599.0" font-size="15" font-weight="700" fill="#fff">9 · release</text>
+<text x="1529.0" y="634.0" font-size="14" fill="#24292f">build → Trivy gate</text>
+<text x="1529.0" y="655.0" font-size="14" fill="#24292f">push to GHCR</text>
+<text x="1529.0" y="676.0" font-size="14" fill="#24292f">cosign sign + SBOM</text>
+<text x="1529.0" y="697.0" font-size="14" fill="#24292f">verify signature</text>
+<rect x="1703.0" y="574.0" width="170" height="150" rx="12" fill="#fff" stroke="#1a7f37" stroke-width="2"/>
+<path d="M1703.0 586.0a12 12 0 0 1 12-12h146a12 12 0 0 1 12 12v24h-170z" fill="#1a7f37"/>
+<text x="1715.0" y="599.0" font-size="15" font-weight="700" fill="#fff">10 · deploy-staging</text>
+<text x="1715.0" y="634.0" font-size="14" fill="#24292f">kustomize edit:</text>
+<text x="1715.0" y="655.0" font-size="14" fill="#24292f">new image tag,</text>
+<text x="1715.0" y="676.0" font-size="14" fill="#24292f">push (deploy key)</text>
+<rect x="1703.0" y="776.0" width="170" height="150" rx="12" fill="#fff" stroke="#bc4c00" stroke-width="2"/>
+<path d="M1703.0 788.0a12 12 0 0 1 12-12h146a12 12 0 0 1 12 12v24h-170z" fill="#bc4c00"/>
+<text x="1715.0" y="801.0" font-size="15" font-weight="700" fill="#fff">11 · Staging bump</text>
+<text x="1715.0" y="836.0" font-size="14" fill="#24292f">commit on main:</text>
+<text x="1715.0" y="857.0" font-size="14" fill="#24292f">overlays/staging</text>
+<text x="1715.0" y="878.0" font-size="14" fill="#24292f">validate runs</text>
+<rect x="1703.0" y="978.0" width="170" height="150" rx="12" fill="#fff" stroke="#0969da" stroke-width="2"/>
+<path d="M1703.0 990.0a12 12 0 0 1 12-12h146a12 12 0 0 1 12 12v24h-170z" fill="#0969da"/>
+<text x="1715.0" y="1003.0" font-size="15" font-weight="700" fill="#fff">12 · Staging</text>
+<text x="1715.0" y="1038.0" font-size="14" fill="#24292f">Argo CD syncs</text>
+<text x="1715.0" y="1059.0" font-size="14" fill="#24292f">jotter-staging</text>
+<text x="1715.0" y="1080.0" font-size="14" fill="#24292f">Kyverno: signed</text>
+<text x="1715.0" y="1101.0" font-size="14" fill="#24292f">image + SBOM only</text>
+<rect x="1889.0" y="776.0" width="170" height="150" rx="12" fill="#fff" stroke="#bc4c00" stroke-width="2"/>
+<path d="M1889.0 788.0a12 12 0 0 1 12-12h146a12 12 0 0 1 12 12v24h-170z" fill="#bc4c00"/>
+<text x="1901.0" y="801.0" font-size="15" font-weight="700" fill="#fff">13 · Promote</text>
+<text x="1901.0" y="836.0" font-size="14" fill="#24292f">promote.yml opens</text>
+<text x="1901.0" y="857.0" font-size="14" fill="#24292f">deploy(prod) PR;</text>
+<text x="1901.0" y="878.0" font-size="14" fill="#24292f">validate: kustomize</text>
+<text x="1901.0" y="899.0" font-size="14" fill="#24292f">+ kubeconform</text>
+<rect x="2075.0" y="776.0" width="170" height="150" rx="12" fill="#fff" stroke="#bc4c00" stroke-width="2"/>
+<path d="M2075.0 788.0a12 12 0 0 1 12-12h146a12 12 0 0 1 12 12v24h-170z" fill="#bc4c00"/>
+<text x="2087.0" y="801.0" font-size="15" font-weight="700" fill="#fff">14 · Prod PR</text>
+<text x="2087.0" y="836.0" font-size="14" fill="#24292f">check staging,</text>
+<text x="2087.0" y="857.0" font-size="14" fill="#24292f">approve, merge</text>
+<rect x="2185.0" y="896.0" width="52.0" height="22" rx="11" fill="#fb8f44"/>
+<text x="2211.0" y="912.0" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">merge</text>
+<rect x="2075.0" y="978.0" width="170" height="150" rx="12" fill="#fff" stroke="#0969da" stroke-width="2"/>
+<path d="M2075.0 990.0a12 12 0 0 1 12-12h146a12 12 0 0 1 12 12v24h-170z" fill="#0969da"/>
+<text x="2087.0" y="1003.0" font-size="15" font-weight="700" fill="#fff">15 · Prod</text>
+<text x="2087.0" y="1038.0" font-size="14" fill="#24292f">Argo CD syncs</text>
+<text x="2087.0" y="1059.0" font-size="14" fill="#24292f">jotter-prod</text>
+<text x="2087.0" y="1080.0" font-size="14" fill="#24292f">Kyverno checks</text>
+<text x="2087.0" y="1101.0" font-size="14" fill="#24292f">the image again</text>
+<rect x="40" y="1182" width="70" height="22" rx="11" fill="#fb8f44"/><text x="75" y="1198" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">human</text>
+<text x="122" y="1198" font-size="16" fill="#57606a">a person decides: who starts a run, approving the PR, cutting a release, going to prod</text>
+<text x="40" y="1234" font-size="16" fill="#57606a">Tools: GitHub Actions · Docker · LangChain · Claude · OpenTelemetry · GitHub App · gitleaks · semgrep · pip-audit · Trivy · cosign · release-please · Kustomize · kubeconform · Argo CD · Kyverno · kind</text>
+</svg>

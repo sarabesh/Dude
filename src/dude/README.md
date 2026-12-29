@@ -180,7 +180,7 @@ The **task contract**: what dude accepts. Built with pydantic `BaseModel`s, whic
 
 `Budget`: `max_steps` 60 (model calls), `max_tokens` 300,000, `max_minutes` 20, `max_attempts` 3 by default. The **hard ceilings** are in the `Field(le=...)` limits: 150 steps, 1,000,000 tokens, 60 minutes, 5 attempts. A task file asking for more is rejected, whatever wrote it. Steps, tokens and minutes are **shared** by all attempts: a retry doesn't get a fresh budget.
 
-No `branch`, `repo` or `gates`: the branch is made by the publish job from the issue number (an issue title in a branch name is an injection risk), and the gates come from the repository (`.dude/gates.yml`), never from the task, because at A5 the task is built from issue text anyone can write.
+No `branch`, `repo` or `gates`: the branch is made by the publish job from the issue number (an issue title in a branch name is an injection risk), and the gates come from the repository (`.dude/gates.yml`), never from the task, because in CI the task is built from issue text anyone can write.
 
 ### Cleaning: `clean_text(text, limit)`
 Runs on every text field, for tasks from files and from the command line. It is a second layer: the pipeline's prepare step cleans too.
@@ -265,7 +265,7 @@ gates:
 ```
 The file is checked like a task file: `Gate` and `GatesFile` are `Strict` pydantic models (unknown fields rejected), a name is 1–50 characters, a command can't be empty, and the list can't be empty (an empty list would silently mean "no checks"). Any problem → `GatesError` with the file name → the run is `error` before any model call. An example for Jotter: [examples/gates.yml](../../examples/gates.yml).
 
-Why in the repository, not in the task: the repository owner decides what "good" means. At A5 the task file is built from issue text, which anyone can write. `.dude/` is a **protected path**, so the agent can't edit its own gates either; and `run_task` reads them once before the agent starts.
+Why in the repository, not in the task: the repository owner decides what "good" means. In CI the task file is built from issue text, which anyone can write. `.dude/` is a **protected path**, so the agent can't edit its own gates either; and `run_task` reads them once before the agent starts.
 
 ### Running them
 `run_gates(runner, gates)` runs **every** gate, also after one fails, so the agent gets all problems in one go. Each runs through the same runner as `bash` (the sandbox: no network, no keys), with `GATE_TIMEOUT_S` = 600 s. Each gives a `GateResult` (in `result.py`): `name`, `command`, `passed` (exit 0 and not timed out), `exit_code`, and the end of the output: `tail` keeps the last `OUTPUT_TAIL` = 3000 characters, because test failures and lint summaries are at the end.
@@ -282,7 +282,7 @@ FAILED tests/test_tags.py::test_long_tag - ...
 ````
 Only failing gates are listed. The agent continues in the same conversation, so it already knows the code.
 
-Not here yet: a check that starts the app and tests each acceptance criterion against it (later, A4.x), and retries in CI. In A5 the target repo's own `pr-gates` run every check again on the PR, on a fresh runner, as the independent judge; they don't send failures back to dude.
+Not here yet: a check that starts the app and tests each acceptance criterion against it. In CI the target repo's own `pr-gates` run every check again on the PR, on a fresh runner, as the independent judge; they don't send failures back to dude.
 
 ## sandbox.py
 Where `bash` commands run. Command-text checks (denylist, file-command refusal) can't secure `bash`: a live run wrote outside the workspace with `pytest --basetemp=C:/jotter-pt-run`. The wall has to be **where** commands run. Only `bash` goes into the sandbox; dude itself (loop, LLM key, file tools, tracing) stays on the host. The image is described in [sandbox/README.md](../../sandbox/README.md).
